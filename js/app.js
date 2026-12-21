@@ -72,12 +72,21 @@ document.addEventListener('visibilitychange', () => {
 const voice = new VoiceControl({
   onCommand: (action, phrase) => {
     ui.heard = `${wakeName()} ${phrase}`; ui.heardOk = true;
+    if (action.type === 'stop') {
+      // Mai no s'acaba la sessió directament per veu: cal confirmar-ho (tocant o repetint l'ordre)
+      if (ui.banner && ui.banner.kind === 'stop') { ui.banner = null; finishSession(); }
+      else showBanner({ kind: 'stop', text: 'Vols acabar la sessió?', secs: 12 });
+      feedback(true); render(); return;
+    }
+    const before = st().active ? JSON.stringify(st().active) : null;
     if (action.type === 'item' || action.type === 'block') {
       if (!st().active) startSession(false);
       switchTo(action.blockId, action.itemId || null);
     } else if (action.type === 'pause') pauseSeg();
     else if (action.type === 'resume') resumeSeg();
-    else if (action.type === 'stop') { finishSession(); }
+    const cur = st().active && st().active.current != null ? st().active.segments[st().active.current] : null;
+    const what = action.type === 'pause' ? 'Pausa' : cur ? S.labelOf(cur) : '';
+    if (before && what) showBanner({ kind: 'undo', text: `${what} · per veu`, secs: 8, undo: before });
     feedback(true);
     render();
   },
@@ -88,6 +97,33 @@ const voice = new VoiceControl({
   },
 });
 
+// Avís temporal a la pantalla de pràctica: «Desfés» un canvi per veu o confirmar el final
+let bannerT;
+function showBanner(b) {
+  ui.banner = { ...b, until: now() + b.secs * 1000 };
+  clearTimeout(bannerT);
+  bannerT = setTimeout(() => { ui.banner = null; renderBanner(); }, b.secs * 1000);
+  renderBanner();
+}
+function renderBanner() {
+  const el = $('#voice-banner'); if (!el) return;
+  const b = ui.banner;
+  if (!b) { el.innerHTML = ''; return; }
+  if (b.kind === 'stop') {
+    el.innerHTML = `<div class="vbanner"><span>${esc(b.text)} <small>Digues «${esc(Wake())} fi» un altre cop o toca Acaba.</small></span>
+      <button class="btn-tiny" data-act="banner-no">No</button><button class="btn-tiny solid" data-act="banner-stop">Acaba</button></div>`;
+  } else {
+    el.innerHTML = `<div class="vbanner"><span>${esc(b.text)}</span><button class="btn-tiny solid" data-act="banner-undo">Desfés</button></div>`;
+  }
+}
+function undoVoice() {
+  const b = ui.banner; if (!b || !b.undo) return;
+  // Es recupera l'estat anterior: el segment que s'estava fent continua comptant sense interrupció
+  S.update((s) => { s.active = JSON.parse(b.undo); });
+  ui.banner = null; ui.heardOk = false;
+  feedback(false); render();
+}
+
 function voiceTargets() {
   const t = [];
   for (const b of st().blocks) {
@@ -97,7 +133,7 @@ function voiceTargets() {
   return t;
 }
 function configureVoice() {
-  voice.configure({ wake: wakeName(), requireWake: P().requireWake, targets: voiceTargets() });
+  voice.configure({ wake: wakeName(), requireWake: P().requireWake, targets: voiceTargets(), sensitivity: P().voiceSensitivity });
 }
 
 async function startVoice() {
@@ -183,6 +219,7 @@ function render() {
   else view.innerHTML = viewSettings();
   window.scrollTo(0, scroll);
   renderVoicePill();
+  renderBanner();
   tick();
 }
 
@@ -311,6 +348,7 @@ function viewSession() {
       <button class="pill-focus ${ui.focusOn ? 'on' : ''}" data-act="focus">${icon('bellOff', 18)}<span>${ui.focusOn ? 'Concentració activa' : 'Mode concentració'}</span></button>
     </div>
     <div id="voice-pill"></div>
+    <div id="voice-banner"></div>
 
     <div class="pr-current" style="--c:${curBlock ? curBlock.color : 'var(--muted)'}">
       ${cur ? `<p class="pr-block">${esc(curBlock.name)}</p><p class="pr-name">${esc(S.labelOf(cur))}</p>`
@@ -559,7 +597,7 @@ function viewCourse() {
   const total = segsAll.reduce((a, g) => a + S.secs(g), 0);
   const byBlock = S.totalsBy(segsAll, (g) => g.blockId);
   const days = new Set(segsAll.map((g) => S.isoDate(new Date(g.start))));
-  const sessions = st().sessions.filter((s) => s.start >= start.getTime());
+  const streak = streaks();
 
   const columns = weeks.map((m, i) => {
     const ss = S.segmentsBetween(m, S.addDays(m, 7));
@@ -596,7 +634,7 @@ function viewCourse() {
 
   <section class="stats">
     <div><p class="label">Temps total</p><p class="stat">${S.fmtDur(total, { short: true })}</p></div>
-    <div><p class="label">Dies d'estudi</p><p class="stat">${days.size}</p></div>
+    <div><p class="label">Dies d'estudi</p><p class="stat">${streak.current} <small>seguits</small></p><p class="muted small">${days.size} en total · rècord: ${streak.best} ${streak.best === 1 ? 'dia' : 'dies'} seguits</p></div>
     <div><p class="label">Mitjana per dia d'estudi</p><p class="stat">${days.size ? S.fmtDur(total / days.size) : '—'}</p></div>
     <div><p class="label">Objectius (mitjana)</p><p class="stat">${withGoals.length ? Math.round(withGoals.reduce((a, b) => a + b, 0) / withGoals.length) + ' %' : '—'}</p></div>
   </section>
@@ -625,6 +663,21 @@ function viewCourse() {
       : '<p class="muted small">Quan acabis una sessió pots marcar l\'energia, la concentració, la tensió i l\'estat d\'ànim. Aquí en veuràs la tendència.</p>'}
   </section>
   `;
+}
+
+// Dies seguits amb estudi: la ratxa actual (avui encara compta si ahir es va estudiar) i el rècord històric
+function streaks() {
+  const set = new Set(S.allSegments().filter((g) => (g.end ?? now()) - g.start >= 60000).map((g) => S.isoDate(new Date(g.start))));
+  const sorted = [...set].sort();
+  let best = 0, run = 0, prev = null;
+  for (const d of sorted) {
+    run = prev && S.isoDate(S.addDays(S.parseISO(prev), 1)) === d ? run + 1 : 1;
+    best = Math.max(best, run); prev = d;
+  }
+  let cur = 0; let d = new Date();
+  if (!set.has(S.isoDate(d))) d = S.addDays(d, -1);
+  while (set.has(S.isoDate(d))) { cur++; d = S.addDays(d, -1); }
+  return { current: cur, best };
 }
 
 const EV_TYPES = { examen: 'Examen', audicio: 'Audició', concert: 'Concert', prova: 'Prova', classe: 'Classe magistral', altre: 'Altres' };
@@ -658,12 +711,18 @@ function viewSettings() {
     <label class="fld"><span>Nom de l'assistent (la paraula que activa les ordres)</span>
       <input data-prof="assistantName" value="${esc(p.assistantName)}" autocomplete="off" autocapitalize="off"></label>
     ${wakeBad.length ? `<p class="warn-txt">El reconeixedor no coneix «${esc(wakeBad.join(' '))}». Tria un nom comú en català (Pep, Pau, Jana, Lluna, Bruno…).</p>` : ''}
-    <p class="muted small">Un nom curt i clar funciona millor. Exemple: «${esc(Wake())} escales», «${esc(Wake())} pausa», «${esc(Wake())} continua», «${esc(Wake())} fi».</p>
+    <p class="muted small">Un nom de dues o tres síl·labes (Pepet, Batuta, Mariona, Amadeu…) es confon molt menys amb la música que un de curt com «Pep». També pots fer servir dues paraules (p. ex. «hola pep»). Exemple: «${esc(Wake())} escales», «${esc(Wake())} pausa», «${esc(Wake())} continua», «${esc(Wake())} fi».</p>
     <label class="switch"><input type="checkbox" data-prof="voiceEnabled" ${p.voiceEnabled ? 'checked' : ''}><span>Ordres de veu</span></label>
     <p class="muted small">El reconeixement funciona dins el dispositiu, sense connexió i sense enviar l'àudio enlloc. El primer cop cal baixar el model de català (uns 43 MB, millor amb wifi). Durant la sessió la pantalla es mantindrà encesa.</p>
     <label class="switch"><input type="checkbox" data-prof="requireWake" ${p.requireWake ? 'checked' : ''}><span>Exigir el nom abans de cada ordre</span></label>
+    <label class="fld"><span>Sensibilitat</span><select data-prof="voiceSensitivity">
+      <option value="relaxed" ${p.voiceSensitivity === 'relaxed' ? 'selected' : ''}>Permissiva: entén més fàcilment, però s'equivoca més</option>
+      <option value="normal" ${p.voiceSensitivity === 'normal' ? 'selected' : ''}>Normal</option>
+      <option value="strict" ${p.voiceSensitivity === 'strict' ? 'selected' : ''}>Estricta: només ordres molt clares</option></select></label>
+    <p class="muted small">Si mentre toques canvia de tasca sol, puja la sensibilitat a «Estricta» o tria un nom més llarg. Els canvis per veu sempre es poden desfer durant uns segons, i la sessió només s'acaba si ho confirmes.</p>
     <label class="switch"><input type="checkbox" data-prof="feedbackSound" ${p.feedbackSound ? 'checked' : ''}><span>So de confirmació</span></label>
     ${p.voiceEnabled ? `<button class="btn-small" data-act="voice-test">${icon('mic', 16)} Prova la veu</button><div id="voice-pill" class="vp-settings"></div>` : ''}
+    ${voice.log.length ? `<details class="vlog"><summary>Darreres ordres detectades (${voice.log.length})</summary><ul>${voice.log.map((l) => `<li class="${l.accepted ? '' : 'rej'}"><span>${new Date(l.t).toLocaleTimeString('ca', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</span> «${esc(l.text)}» <em>${l.accepted ? 'acceptada' : 'ignorada: ' + esc(l.why)}${l.gap != null ? ` · pausa ${String(l.gap).replace('.', ',')} s` : ''}</em></li>`).join('')}</ul></details>` : ''}
   </section>
 
   <section class="card">
@@ -1074,6 +1133,9 @@ document.addEventListener('click', async (e) => {
     case 'voice-on': S.update((s) => { s.profile.voiceEnabled = true; }); startVoice(); render(); break;
     case 'voice-start': startVoice(); break;
     case 'voice-stop': voice.stop(); break;
+    case 'banner-undo': undoVoice(); break;
+    case 'banner-no': ui.banner = null; renderBanner(); break;
+    case 'banner-stop': ui.banner = null; finishSession(); render(); break;
     case 'voice-test': if (voice.listening) { voice.stop(); } else { ui.heard = ''; startVoice(); } break;
     case 'edit-session': { const s = st().sessions.find((x) => x.id === el.dataset.id); if (s) openFinishSheet(s); break; }
     case 'week': ui.weekOffset += +el.dataset.d; render(); break;
@@ -1153,7 +1215,7 @@ document.addEventListener('change', (e) => {
   if (t.dataset.prof) {
     const k = t.dataset.prof;
     let v = t.type === 'checkbox' ? t.checked : t.type === 'number' ? (+t.value || 0) : t.value.trim();
-    if (k === 'assistantName') v = normalize(v).split(' ')[0] || 'pep';
+    if (k === 'assistantName') v = normalize(v).split(' ').slice(0, 2).join(' ') || 'pep';
     S.update((s) => { s.profile[k] = v; });
     if (k === 'voiceEnabled' && v) { ensureVocab(); }
     if (k === 'voiceEnabled' && !v) voice.stop();

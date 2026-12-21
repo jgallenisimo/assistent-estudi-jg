@@ -1,7 +1,7 @@
 // Assistent d'estudi · service worker
 // L'app funciona sense connexió. El model de veu (43 MB) no passa per aquesta memòria:
 // el motor de veu el desa ell mateix dins el dispositiu el primer cop.
-const VERSION = 'v1-2026-12-21';
+const VERSION = 'v2-2026-12-21';
 const SHELL = [
   './', './index.html', './css/app.css', './manifest.webmanifest',
   './js/app.js', './js/store.js', './js/charts.js', './js/voice.js', './js/icons.js',
@@ -11,7 +11,7 @@ const SHELL = [
 const LAZY = ['vendor/vosk.js', 'models/ca-words.txt.gz'];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== VERSION).map((k) => caches.delete(k)))).then(() => self.clients.claim()));

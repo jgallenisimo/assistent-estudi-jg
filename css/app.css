@@ -308,3 +308,16 @@ textarea { resize: vertical; line-height: 1.4; }
 }
 @media (forced-colors: active) { .dist-bar span, .mini-bar span { border: 1px solid CanvasText; } }
 .card h2 .small { font-family: var(--sans); font-size: 13px; }
+.vbanner { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 14px; background: var(--surface-2); border: 1px solid var(--line); font-size: 14px; animation: vb .2s ease-out; }
+.vbanner span { flex: 1; }
+.vbanner small { display: block; color: var(--muted); font-size: 12px; }
+.vbanner .btn-tiny { margin: 0; min-height: 36px; padding: 6px 12px; font-size: 13.5px; border-style: solid; color: var(--ink); }
+.btn-tiny.solid { background: var(--ink); color: var(--bg) !important; border-color: var(--ink); font-weight: 600; }
+@keyframes vb { from { opacity: 0; transform: translateY(-4px); } }
+.stat small { font-family: var(--sans); font-size: 13px; color: var(--muted); }
+.vlog { margin-top: 12px; font-size: 13px; }
+.vlog summary { color: var(--muted); cursor: pointer; padding: 6px 0; }
+.vlog ul { list-style: none; padding: 0; margin: 6px 0 0; display: grid; gap: 4px; }
+.vlog li span { color: var(--muted); font-variant-numeric: tabular-nums; }
+.vlog li em { display: block; font-style: normal; color: var(--muted); font-size: 12px; }
+.vlog li.rej { opacity: .6; }

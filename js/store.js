@@ -25,6 +25,7 @@ function defaults() {
       feedbackSound: true,
       lastBackup: null,
       dailyTargetMin: 0,
+      voiceSensitivity: 'normal',
     },
     blocks: [
       { id: 'tec', name: 'Tècnica', voice: 'tècnica', color: BLOCK_COLORS[0], items: [

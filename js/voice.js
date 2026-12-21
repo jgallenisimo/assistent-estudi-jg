@@ -13,6 +13,17 @@ export const COMMANDS = {
   stop: ['fi', 'acaba', 'prou'],
 };
 
+// Llindars de confiança: com més alts, menys falsos positius (però cal parlar més clar)
+// Filtres contra falsos positius (la música es pot confondre amb una ordre):
+// - gap: silenci mínim (s) entre el so anterior i el nom de l'assistent (quan parlem, primer parem de tocar)
+// - clean: l'ordre ha de ser tota la frase, sense cap so reconegut abans
+// - durades plausibles per a paraules parlades
+export const THRESHOLDS = {
+  relaxed: { wake: 0.6, avg: 0.55, gap: 0, clean: false, maxWord: 2.5 },
+  normal: { wake: 0.85, avg: 0.8, gap: 0.3, clean: false, maxWord: 1.3 },
+  strict: { wake: 0.95, avg: 0.9, gap: 0.6, clean: true, maxWord: 1.1 },
+};
+
 export function normalize(s) {
   return (s || '').toLowerCase()
     .replace(/[’'`´]/g, ' ')
@@ -60,7 +71,8 @@ export class VoiceControl {
     this.onHeard = onHeard || (() => {});
     this.model = null; this.rec = null; this.ctx = null; this.stream = null; this.node = null;
     this.targets = []; // [{phrase, action}]
-    this.wake = 'pep'; this.requireWake = true;
+    this.wake = 'pep'; this.requireWake = true; this.th = THRESHOLDS.normal;
+    this.log = [];
     this.listening = false;
     this.lastFire = { key: '', t: 0 };
   }
@@ -76,8 +88,9 @@ export class VoiceControl {
   }
 
   // targets: [{phrase:'escales', action:{type:'item', blockId, itemId}}]
-  configure({ wake, requireWake, targets }) {
+  configure({ wake, requireWake, targets, sensitivity }) {
     this.wake = normalize(wake) || 'pep';
+    this.th = THRESHOLDS[sensitivity] || THRESHOLDS.normal;
     this.requireWake = requireWake !== false;
     const cmd = [];
     for (const [type, words] of Object.entries(COMMANDS)) for (const w of words) cmd.push({ phrase: w, action: { type } });
@@ -152,18 +165,38 @@ export class VoiceControl {
     if (!text) return;
     const words = (result.result || []).filter((w) => w.word !== '[unk]');
     this.onHeard(text, false);
-    // L'ordre és el que ve després de la darrera aparició del nom («… pep escales»)
+    // L'ordre és el que ve després de la darrera aparició del nom («… pep escales»). El nom pot tenir dues paraules.
     const toks = text.split(' ');
-    const wi = toks.lastIndexOf(this.wake);
-    let rest = null, used = words;
-    if (wi >= 0 && wi < toks.length - 1) { rest = toks.slice(wi + 1).join(' '); used = words.slice(-(toks.length - wi)); }
-    else if (!this.requireWake) rest = text;
+    const wt = this.wake.split(' ');
+    let wi = -1;
+    for (let i = toks.length - wt.length; i >= 0; i--) if (wt.every((w, j) => toks[i + j] === w)) { wi = i; break; }
+    let rest = null, used = words, wakeConf = 1;
+    if (wi >= 0 && wi + wt.length < toks.length) {
+      rest = toks.slice(wi + wt.length).join(' ');
+      used = words.slice(-(toks.length - wi));
+      const ww = used.slice(0, wt.length);
+      wakeConf = ww.length ? Math.min(...ww.map((w) => w.conf ?? 1)) : 1;
+    } else if (!this.requireWake) rest = text;
     if (!rest) return;
+    const avg = used.length ? used.reduce((a, w) => a + (w.conf ?? 1), 0) / used.length : 1;
+    const known = this.targets.some((x) => x.phrase === rest);
+    // Temps (en segons) dins la frase reconeguda, amb els [unk] inclosos
+    const all = result.result || [];
+    const firstCmd = all.length - used.length;
+    const prev = firstCmd > 0 ? all[firstCmd - 1] : null;
+    const gap = prev && used[0] && used[0].start != null ? used[0].start - prev.end : 99;
+    const longest = used.reduce((m, w) => Math.max(m, (w.end ?? 0) - (w.start ?? 0)), 0);
+    let why = '';
+    if (!known) why = 'desconeguda';
+    else if (wakeConf < this.th.wake || avg < this.th.avg) why = 'poca confiança';
+    else if (this.th.clean && firstCmd > 0) why = 'hi havia so abans';
+    else if (gap < this.th.gap) why = 'sense pausa abans del nom';
+    else if (longest > this.th.maxWord) why = 'massa llarga';
+    const accepted = !why;
+    this.log.unshift({ t: Date.now(), text, wake: +wakeConf.toFixed(2), avg: +avg.toFixed(2), gap: gap === 99 ? null : +gap.toFixed(2), accepted, why });
+    this.log.length = Math.min(this.log.length, 30);
     // Confiança mínima: evita que un fragment musical es confongui amb una ordre
-    if (used.length) {
-      const avg = used.reduce((a, w) => a + (w.conf ?? 1), 0) / used.length;
-      if (avg < 0.55) return;
-    }
+    if (!accepted) return;
     const t = this.targets.find((x) => x.phrase === rest);
     if (!t) return;
     const key = JSON.stringify(t.action);
