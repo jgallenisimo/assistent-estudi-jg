@@ -73,6 +73,11 @@ const voice = new VoiceControl({
   onCommand: (action, phrase) => {
     // Cap ordre de veu mentre hi ha un full obert (resum de sessió, formularis…)
     if (!sheet.hidden || (st().active && st().active.finishedAt)) return;
+    // Prova des d'Ajustos (o sense sessió en marxa): només es confirma que s'ha entès, no es cronometra res
+    if (ui.voiceTest || !st().active) {
+      ui.heard = `${wakeName()} ${phrase}`; ui.heardOk = true;
+      feedback(true); renderVoicePill(); return;
+    }
     ui.heard = `${wakeName()} ${phrase}`; ui.heardOk = true;
     if (action.type === 'stop') {
       // Mai no s'acaba la sessió directament per veu: cal confirmar-ho (tocant o repetint l'ordre)
@@ -82,7 +87,6 @@ const voice = new VoiceControl({
     }
     const before = st().active ? JSON.stringify(st().active) : null;
     if (action.type === 'item' || action.type === 'block') {
-      if (!st().active) startSession(false);
       switchTo(action.blockId, action.itemId || null);
     } else if (action.type === 'pause') pauseSeg();
     else if (action.type === 'resume') resumeSeg();
@@ -155,6 +159,7 @@ async function startVoice() {
 // ---------------------------------------------------------------- sessió
 function startSession(withVoice = true) {
   if (st().active) return;
+  ui.voiceTest = false;
   S.update((s) => { s.active = { id: S.uid(), start: now(), segments: [], current: null, lastRef: null }; });
   keepAwake(true);
   if (withVoice && P().voiceEnabled) startVoice();
@@ -731,7 +736,7 @@ function viewSettings() {
       <option value="strict" ${p.voiceSensitivity === 'strict' ? 'selected' : ''}>Estricta: només ordres molt clares</option></select></label>
     <p class="muted small">Si mentre toques canvia de tasca sol, puja la sensibilitat a «Estricta» o tria un nom més llarg. Els canvis per veu sempre es poden desfer durant uns segons, i la sessió només s'acaba si ho confirmes.</p>
     <label class="switch"><input type="checkbox" data-prof="feedbackSound" ${p.feedbackSound ? 'checked' : ''}><span>So de confirmació</span></label>
-    ${p.voiceEnabled ? `<button class="btn-small" data-act="voice-test">${icon('mic', 16)} Prova la veu</button><div id="voice-pill" class="vp-settings"></div>` : ''}
+    ${p.voiceEnabled ? `<button class="btn-small" data-act="voice-test">${icon('mic', 16)} ${ui.voiceTest && voice.listening ? 'Atura la prova' : 'Prova la veu'}</button><div id="voice-pill" class="vp-settings"></div>` : ''}
     ${voice.log.length ? `<details class="vlog"><summary>Darreres ordres detectades (${voice.log.length})</summary><ul>${voice.log.map((l) => `<li class="${l.accepted ? '' : 'rej'}"><span>${new Date(l.t).toLocaleTimeString('ca', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</span> «${esc(l.text)}» <em>${l.accepted ? 'acceptada' : 'ignorada: ' + esc(l.why)}${l.gap != null ? ` · pausa ${String(l.gap).replace('.', ',')} s` : ''}</em></li>`).join('')}</ul></details>` : ''}
   </section>
 
@@ -1151,7 +1156,7 @@ document.addEventListener('click', async (e) => {
     case 'banner-undo': undoVoice(); break;
     case 'banner-no': ui.banner = null; renderBanner(); break;
     case 'banner-stop': ui.banner = null; finishSession(); render(); break;
-    case 'voice-test': if (voice.listening) { voice.stop(); } else { ui.heard = ''; startVoice(); } break;
+    case 'voice-test': if (voice.listening) { voice.stop(); ui.voiceTest = false; render(); } else { ui.heard = ''; ui.voiceTest = true; startVoice().then(render); } break;
     case 'edit-session': { const s = st().sessions.find((x) => x.id === el.dataset.id); if (s) openFinishSheet(s); break; }
     case 'week': ui.weekOffset += +el.dataset.d; render(); break;
     case 'add-goal': openGoalSheet(el.dataset.week, el.dataset.block); break;
@@ -1219,6 +1224,7 @@ document.addEventListener('click', async (e) => {
 
 document.querySelector('.tabbar').addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return;
+  if (ui.voiceTest && b.dataset.tab !== 'ajustos') { ui.voiceTest = false; if (!st().active) voice.stop(); }
   ui.tab = b.dataset.tab; if (ui.tab === 'setmana' && b.classList.contains('on')) ui.weekOffset = 0;
   window.scrollTo(0, 0); render();
 });
