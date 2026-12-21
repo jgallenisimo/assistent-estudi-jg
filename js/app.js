@@ -1,6 +1,7 @@
 import * as S from './store.js';
 import { icon } from './icons.js';
 import { stackedBars, distribution, progressLine, ring, installTooltips } from './charts.js';
+import { drawCard, weekFacts } from './share.js';
 import { VoiceControl, normalize, loadVocabulary, unknownWords } from './voice.js';
 
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -493,6 +494,7 @@ function viewWeek() {
     </div>
     ${stackedBars(columns, { target })}
     <div class="legend">${st().blocks.map((b) => `<span><i style="background:${b.color}"></i>${esc(b.name)}</span>`).join('')}${target ? '<span><i class="tline"></i>Objectiu diari</span>' : ''}</div>
+    <button class="btn-small" data-act="share-week" data-week="${key}">${icon('share', 16)} Comparteix la setmana</button>
   </section>
 
   <section class="card">
@@ -917,6 +919,41 @@ function openFinishSheet(existing) {
   });
 }
 
+// Compartir la setmana: imatge sòbria, sense hores ni comparatives. Res no surt del mòbil si l'alumne no ho envia.
+function openShareSheet(mon) {
+  const f = weekFacts(mon);
+  const opts = { balance: true, goals: f.achieved.length > 0, phrase: f.reflection };
+  openSheet(`
+    <h2>Comparteix la setmana</h2>
+    <p class="muted small">Una imatge per compartir el procés amb qui vulguis. No hi surten hores ni comparacions.</p>
+    <canvas id="sh-canvas" class="share-canvas"></canvas>
+    <label class="fld"><span>Una frase teva (opcional)</span><textarea id="sh-phrase" rows="2" maxlength="140" placeholder="p. ex. Aquesta setmana he après a estudiar més lent.">${esc(opts.phrase)}</textarea></label>
+    <label class="switch"><input type="checkbox" id="sh-bal" checked><span>Equilibri entre blocs</span></label>
+    <label class="switch"><input type="checkbox" id="sh-goals" ${opts.goals ? 'checked' : ''} ${f.achieved.length ? '' : 'disabled'}><span>Fites assolides${f.achieved.length ? ` (${f.achieved.length})` : ' (encara cap)'}</span></label>
+    <div class="sh-actions"><button class="btn-ghost" id="sh-save">${icon('download', 18)} Desa</button><button class="btn-primary" id="sh-share">${icon('share', 18)} Comparteix</button></div>
+  `, (el) => {
+    const cv = el.querySelector('#sh-canvas');
+    const redraw = () => drawCard(cv, mon, opts);
+    redraw();
+    let t;
+    el.querySelector('#sh-phrase').addEventListener('input', (e) => { opts.phrase = e.target.value; clearTimeout(t); t = setTimeout(redraw, 250); });
+    el.querySelector('#sh-bal').onchange = (e) => { opts.balance = e.target.checked; redraw(); };
+    el.querySelector('#sh-goals').onchange = (e) => { opts.goals = e.target.checked; redraw(); };
+    const blob = () => new Promise((r) => cv.toBlob(r, 'image/png'));
+    const name = `setmana-${S.isoDate(mon)}.png`;
+    el.querySelector('#sh-save').onclick = async () => {
+      const a = document.createElement('a'); a.href = URL.createObjectURL(await blob()); a.download = name; a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    };
+    el.querySelector('#sh-share').onclick = async () => {
+      const file = new File([await blob()], name, { type: 'image/png' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        try { await navigator.share({ files: [file] }); } catch (e) { /* cancel·lat */ }
+      } else { el.querySelector('#sh-save').click(); toast('Imatge desada'); }
+    };
+  });
+}
+
 function openManualSheet() {
   const today = S.isoDate(new Date());
   const t = new Date();
@@ -1189,6 +1226,7 @@ document.addEventListener('click', async (e) => {
       });
       render(); break;
     }
+    case 'share-week': openShareSheet(S.parseISO(el.dataset.week)); break;
     case 'add-lesson': openLessonSheet(el.dataset.week); break;
     case 'edit-lesson': openLessonSheet(el.dataset.week, +el.dataset.i); break;
     case 'task-goal': {

@@ -327,3 +327,4 @@ textarea { resize: vertical; line-height: 1.4; }
 .vlog li.rej { opacity: .6; }
 .contact { list-style: none; padding: 0; margin: 0 0 12px; display: grid; gap: 6px; }
 .contact a { text-underline-offset: 3px; }
+.share-canvas { width: 100%; max-width: 360px; display: block; margin: 8px auto 16px; border-radius: 12px; border: 1px solid var(--line); aspect-ratio: 4 / 5; }
