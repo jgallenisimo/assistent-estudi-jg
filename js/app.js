@@ -789,13 +789,14 @@ function viewSettings() {
 
   <section class="card about">
     <h2>Sobre l'Assistent d'estudi</h2>
-    <p class="small">Eina gratuïta de planificació i registre de l'estudi pensada per a estudiants de violoncel de grau superior, i en particular per als alumnes de la classe d'Amparo Lacruz al Conservatori Superior de Música del Liceu. És un projecte independent, no una eina oficial del centre.</p>
-    <p class="small">Desenvolupada per <b>Jordi</b>. Per a suggeriments, errors o qualsevol consulta:</p>
+    <p class="small">Eina gratuïta per planificar i registrar l'estudi instrumental. Sense anuncis i sense comptes.</p>
+    <p class="small"><b>Privacitat:</b> l'app no recull ni envia cap dada teva. Les sessions, els objectius i els ajustos es guarden només en aquest dispositiu, i el reconeixement de veu també funciona dins el dispositiu: l'àudio no surt del mòbil. Només tu pots fer-ne còpia o esborrar-les.</p>
+    <p class="small">Desenvolupada per <b>Jordi Gallén</b>. Per a suggeriments, errors o qualsevol consulta:</p>
     <ul class="contact small">
       <li><a href="mailto:jordigallensimo@gmail.com?subject=Assistent%20d'estudi">jordigallensimo@gmail.com</a></li>
       <li><a href="https://www.instagram.com/jordigallensimo/" target="_blank" rel="noopener">Instagram @jordigallensimo</a></li>
     </ul>
-    <p class="small muted">Sense comptes ni publicitat. Reconeixement de veu: Vosk (model català).</p>
+    <p class="small muted">Reconeixement de veu: Vosk (model català, llicència Apache 2.0).</p>
     <button class="link-btn danger" data-act="wipe">Esborra totes les dades</button>
   </section>
   `;

@@ -1,7 +1,7 @@
 {
   "name": "Assistent d'estudi",
   "short_name": "Estudi",
-  "description": "Planificació i registre de l'estudi per a estudiants de violoncel de grau superior.",
+  "description": "Planificació i registre de l'estudi instrumental.",
   "lang": "ca",
   "start_url": "./",
   "scope": "./",

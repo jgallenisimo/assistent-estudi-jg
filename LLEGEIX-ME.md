@@ -1,6 +1,6 @@
 # Assistent d'estudi · v0.1
 
-App web instal·lable (PWA) per planificar i registrar l'estudi de violoncel. Gratuïta, sense comptes, dades al dispositiu.
+App web instal·lable (PWA) per planificar i registrar l'estudi instrumental. Desenvolupada per Jordi Gallén. Gratuïta, sense comptes, dades al dispositiu.
 
 ## Com publicar-la (cal HTTPS perquè funcionin el micròfon i la instal·lació)
 Opció A · GitHub Pages: puja aquesta carpeta a un repositori i activa Settings → Pages (branca main, carpeta arrel).
