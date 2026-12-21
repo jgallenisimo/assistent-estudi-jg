@@ -26,6 +26,7 @@ function defaults() {
       lastBackup: null,
       dailyTargetMin: 0,
       voiceSensitivity: 'normal',
+      weekStartDay: 0, // 0 = dilluns … 6 = diumenge (normalment, el dia de classe)
     },
     blocks: [
       { id: 'tec', name: 'Tècnica', voice: 'tècnica', color: BLOCK_COLORS[0], items: [
@@ -44,7 +45,8 @@ function defaults() {
     ],
     sessions: [],
     active: null, // { id, start, segments:[{blockId,itemId,start,end}], current: index|null, lastRef }
-    weeks: {},    // 'YYYY-MM-DD' (dilluns) → { goals:[], lessons:[], reflection:'' }
+    weeks: {},    // 'YYYY-MM-DD' (inici habitual de la setmana) → { goals:[], lessons:[], reflection:'' }
+    weekShift: {}, // clau de setmana → data d'inici real quan la classe canvia de dia
     events: [],   // { id, date, type, title }
   };
 }
@@ -71,6 +73,7 @@ function migrate(s) {
   s.weeks = s.weeks || {};
   s.events = s.events || [];
   if (s.active === undefined) s.active = null;
+  s.weekShift = s.weekShift || {};
   // Reparació (v0.3): cap segment d'una sessió desada pot quedar obert ni acabar després de la sessió
   for (const ss of s.sessions) {
     ss.segments = ss.segments.filter((g) => g.start < ss.end).map((g) => ({ ...g, end: Math.min(g.end ?? ss.end, ss.end) }));
@@ -116,8 +119,56 @@ export function mondayOf(date) {
   d.setDate(d.getDate() - wd);
   return d;
 }
-export const weekKey = (date) => isoDate(mondayOf(date));
 export function addDays(d, n) { const x = new Date(d); x.setDate(x.getDate() + n); return x; }
+
+// ---------- Setmanes d'estudi ----------
+// La setmana comença el dia de classe (configurable). Una setmana concreta pot començar un altre dia
+// (weekShift): llavors l'anterior s'allarga o s'escurça fins a aquest dia.
+const midnight = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+export function defaultStart(date, wsd = state.profile.weekStartDay || 0) {
+  const d = midnight(date);
+  const wd = (d.getDay() + 6) % 7;
+  return addDays(d, -((wd - wsd + 7) % 7));
+}
+function startForKey(key) {
+  const o = state.weekShift && state.weekShift[key];
+  return o ? parseISO(o) : parseISO(key);
+}
+export function periodOfKey(key) {
+  const start = startForKey(key);
+  const end = startForKey(isoDate(addDays(parseISO(key), 7)));
+  const days = [];
+  for (let d = new Date(start); d < end; d = addDays(d, 1)) days.push(new Date(d));
+  return { key, start, end, days };
+}
+export function periodOf(date) {
+  const k = defaultStart(date);
+  for (const kk of [addDays(k, -7), k, addDays(k, 7)]) {
+    const p = periodOfKey(isoDate(kk));
+    if (date >= p.start && date < p.end) return p;
+  }
+  return periodOfKey(isoDate(k));
+}
+export const shiftPeriod = (p, n) => periodOfKey(isoDate(addDays(parseISO(p.key), 7 * n)));
+export const weekKey = (date) => periodOf(date).key;
+
+// Canvi del dia d'inici: cada setmana guardada passa a la nova setmana que més s'hi solapa
+export function setWeekStartDay(wsd) {
+  const old = state.weeks; const out = {};
+  for (const [k, w] of Object.entries(old)) {
+    const nk = isoDate(defaultStart(addDays(parseISO(k), 3), wsd));
+    if (!out[nk]) out[nk] = w;
+    else {
+      const t = out[nk];
+      t.goals = [...(t.goals || []), ...(w.goals || [])];
+      t.lessons = [...(t.lessons || []), ...(w.lessons || [])];
+      t.reflection = [t.reflection, w.reflection].filter(Boolean).join('\n');
+      t.next = [t.next, w.next].filter(Boolean).join('\n');
+    }
+  }
+  state.weeks = out; state.weekShift = {}; state.profile.weekStartDay = wsd;
+  save();
+}
 
 // ---------- Consultes ----------
 export function findItem(itemId) {
@@ -164,8 +215,10 @@ export function weekData(key) {
 
 // Percentatge d'un objectiu. Si té temps objectiu, es calcula sol amb els minuts registrats
 // fins a `untilDate` (inclòs). Si no, es fa servir el darrer valor marcat abans d'aquella data.
-export function goalProgress(goal, weekStart, untilDate = null, now = Date.now()) {
-  const end = untilDate ? addDays(untilDate, 1) : addDays(weekStart, 7);
+export function goalProgress(goal, period, untilDate = null, now = Date.now()) {
+  if (period instanceof Date) period = periodOf(period);
+  const weekStart = period.start;
+  const end = untilDate ? addDays(untilDate, 1) : period.end;
   if (goal.targetMin) {
     const segs = segmentsBetween(weekStart, end, now).filter((g) =>
       goal.itemId ? g.itemId === goal.itemId : g.blockId === goal.blockId);
@@ -202,8 +255,9 @@ export const MONTHS_SHORT = ['gen.', 'febr.', 'març', 'abr.', 'maig', 'juny', '
 export const deMonth = (i) => (/^[aeiouàèéíòóú]/.test(MONTHS[i]) ? "d'" : 'de ') + MONTHS[i];
 
 export function fmtDayLong(d) { return `${DAYS[(d.getDay() + 6) % 7].toLowerCase()}, ${d.getDate()} ${deMonth(d.getMonth())}`; }
-export function fmtRange(mon) {
-  const sun = addDays(mon, 6);
+export function fmtRange(mon, endExcl) {
+  if (mon && mon.start) { endExcl = mon.end; mon = mon.start; }
+  const sun = endExcl ? addDays(endExcl, -1) : addDays(mon, 6);
   if (mon.getMonth() === sun.getMonth()) return `${mon.getDate()}–${sun.getDate()} ${deMonth(sun.getMonth())} ${sun.getFullYear()}`;
   return `${mon.getDate()} ${MONTHS_SHORT[mon.getMonth()]} – ${sun.getDate()} ${MONTHS_SHORT[sun.getMonth()]} ${sun.getFullYear()}`;
 }

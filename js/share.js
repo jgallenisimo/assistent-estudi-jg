@@ -4,18 +4,19 @@ import * as S from './store.js';
 const W = 1080, H = 1350;
 const PAPER = '#F3F0EA', INK = '#1D1C1A', MUTED = '#6E6A63', LINE = '#DDD7CC';
 
-export function weekFacts(mon) {
-  const days = S.DAYS_SHORT.map((_, i) => {
-    const segs = S.segmentsBetween(S.addDays(mon, i), S.addDays(mon, i + 1));
+export function weekFacts(period) {
+  const mon = period.start;
+  const days = period.days.map((day) => {
+    const segs = S.segmentsBetween(day, S.addDays(day, 1));
     return segs.reduce((a, g) => a + S.secs(g), 0) >= 300; // 5 min o més compta com a dia d'estudi
   });
-  const segs = S.segmentsBetween(mon, S.addDays(mon, 7));
+  const segs = S.segmentsBetween(period.start, period.end);
   const by = S.totalsBy(segs, (g) => g.blockId);
   const total = [...by.values()].reduce((a, b) => a + b, 0);
   const blocks = S.get().blocks.map((b) => ({ name: b.name, color: b.color, share: total ? (by.get(b.id) || 0) / total : 0 }));
   const top = [...blocks].sort((a, b) => b.share - a.share)[0];
-  const w = S.get().weeks[S.isoDate(mon)];
-  const achieved = w ? w.goals.filter((g) => S.goalProgress(g, mon) >= 100).map((g) => g.text || (g.itemId && S.findItem(g.itemId) ? S.findItem(g.itemId).item.name : '')).filter(Boolean) : [];
+  const w = S.get().weeks[period.key];
+  const achieved = w ? w.goals.filter((g) => S.goalProgress(g, period) >= 100).map((g) => g.text || (g.itemId && S.findItem(g.itemId) ? S.findItem(g.itemId).item.name : '')).filter(Boolean) : [];
   const reflection = w && w.reflection ? w.reflection.split(/(?<=[.!?])\s/)[0].slice(0, 140) : '';
   return { days, nDays: days.filter(Boolean).length, blocks, top: total ? top : null, achieved, reflection, total };
 }
@@ -30,8 +31,8 @@ function wrap(ctx, text, maxW) {
   return lines;
 }
 
-export async function drawCard(canvas, mon, opts) {
-  const f = weekFacts(mon);
+export async function drawCard(canvas, period, opts) {
+  const f = weekFacts(period);
   await Promise.all([document.fonts.load('80px "Instrument Serif"'), document.fonts.load('italic 60px "Instrument Serif"'), document.fonts.load('600 30px Inter'), document.fonts.load('400 30px Inter')]).catch(() => {});
   canvas.width = W; canvas.height = H;
   const c = canvas.getContext('2d');
@@ -39,7 +40,7 @@ export async function drawCard(canvas, mon, opts) {
   const X = 96; let y = 130;
 
   c.fillStyle = MUTED; c.font = '500 28px Inter'; c.letterSpacing = '4px';
-  c.fillText(S.fmtRange(mon).toUpperCase(), X, y);
+  c.fillText(S.fmtRange(period).toUpperCase(), X, y);
   c.letterSpacing = '0px';
   y += 100;
   c.fillStyle = INK; c.font = '96px "Instrument Serif"';
@@ -49,10 +50,11 @@ export async function drawCard(canvas, mon, opts) {
   y += 110;
 
   // Dies
-  const gap = (W - 2 * X) / 7;
-  S.DAYS_SHORT.forEach((d, i) => {
+  const gap = (W - 2 * X) / period.days.length;
+  const r = Math.min(34, gap / 2 - 8);
+  period.days.map((day) => S.DAYS_SHORT[(day.getDay() + 6) % 7]).forEach((d, i) => {
     const cx = X + gap * i + gap / 2, cy = y + 40;
-    c.beginPath(); c.arc(cx, cy, 34, 0, Math.PI * 2);
+    c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2);
     if (f.days[i]) { c.fillStyle = INK; c.fill(); } else { c.strokeStyle = LINE; c.lineWidth = 3; c.stroke(); }
     c.fillStyle = MUTED; c.font = '500 26px Inter'; c.textAlign = 'center';
     c.fillText(d, cx, cy + 82);

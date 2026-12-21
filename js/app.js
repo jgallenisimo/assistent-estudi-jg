@@ -247,17 +247,18 @@ function blockTotalsToday() {
 }
 
 function weekSummary(offset = 0) {
-  const mon = S.addDays(S.mondayOf(new Date()), offset * 7);
-  const key = S.isoDate(mon);
+  const period = S.shiftPeriod(S.periodOf(new Date()), offset);
+  const mon = period.start;
+  const key = period.key;
   const wd = st().weeks[key] || { goals: [], lessons: [], reflection: '', next: '' };
   const goals = wd.goals || [];
-  const prog = goals.map((g) => S.goalProgress(g, mon));
+  const prog = goals.map((g) => S.goalProgress(g, period));
   const overall = goals.length ? Math.round(prog.reduce((a, b) => a + b, 0) / goals.length) : null;
   const perBlock = st().blocks.map((b) => {
     const gs = goals.map((g, i) => [g, prog[i]]).filter(([g]) => g.blockId === b.id);
     return { block: b, n: gs.length, pct: gs.length ? Math.round(gs.reduce((a, [, p]) => a + p, 0) / gs.length) : null };
   });
-  return { mon, key, wd, goals, prog, overall, perBlock };
+  return { period, mon, key, wd, goals, prog, overall, perBlock };
 }
 
 // ---- AVUI (sense sessió)
@@ -304,7 +305,7 @@ function viewToday() {
   ${needBackup ? `<section class="card note-card"><p><b>Fa ${backupDays == null ? 'temps' : backupDays + ' dies'} que no fas còpia de seguretat.</b> Les dades només són en aquest dispositiu.</p><button class="btn-small" data-act="export">${icon('download', 16)} Fer còpia ara</button></section>` : ''}
 
   <section class="card" data-act="go" data-tab="setmana">
-    <p class="label">${S.fmtRange(ws.mon)}</p><h2>Objectius de la setmana</h2>
+    <p class="label">${S.fmtRange(ws.period)}</p><h2>Objectius de la setmana</h2>
     ${ws.goals.length ? `
       <div class="block-rings">
         ${ws.perBlock.filter((x) => x.n).map((x) => `<div class="br">${ring(x.pct, { size: 58, color: x.block.color, stroke: 5 })}<span>${esc(x.block.name)}</span></div>`).join('')}
@@ -429,37 +430,41 @@ setInterval(tick, 1000);
 // ---- SETMANA
 function viewWeek() {
   const ws = weekSummary(ui.weekOffset);
-  const { mon, key, wd, goals, prog, overall, perBlock } = ws;
-  const sun7 = S.addDays(mon, 7);
+  const { period, mon, key, wd, goals, prog, overall, perBlock } = ws;
+  const sun7 = period.end;
   const segs = S.segmentsBetween(mon, sun7);
+  const dayName = (d) => S.DAYS[(d.getDay() + 6) % 7];
+  const dayShort = (d) => S.DAYS_SHORT[(d.getDay() + 6) % 7];
+  const todayISO = S.isoDate(new Date());
   const total = segs.reduce((a, g) => a + S.secs(g), 0);
   const byBlock = S.totalsBy(segs, (g) => g.blockId);
-  const todayIdx = ui.weekOffset === 0 ? (new Date().getDay() + 6) % 7 : -1;
+  const todayIdx = period.days.findIndex((d) => S.isoDate(d) === todayISO);
   const target = P().dailyTargetMin;
 
-  const columns = S.DAYS_SHORT.map((d, i) => {
-    const d0 = S.addDays(mon, i), d1 = S.addDays(mon, i + 1);
+  const columns = period.days.map((day, i) => {
+    const d = dayShort(day);
+    const d0 = day, d1 = S.addDays(day, 1);
     const ds = S.segmentsBetween(d0, d1);
     const by = S.totalsBy(ds, (g) => g.blockId);
     const tot = [...by.values()].reduce((a, b) => a + b, 0);
     return {
-      label: d, highlight: i === todayIdx, total: tot / 60,
-      tip: `${S.DAYS[i]}: ${S.fmtDur(tot)}`,
-      segments: st().blocks.map((b) => ({ color: b.color, value: (by.get(b.id) || 0) / 60, tip: `${S.DAYS[i]} · ${b.name}: ${S.fmtDur(by.get(b.id) || 0)}` })),
+      label: `${d} ${day.getDate()}`, highlight: i === todayIdx, total: tot / 60,
+      tip: `${dayName(day)} ${day.getDate()}: ${S.fmtDur(tot)}`,
+      segments: st().blocks.map((b) => ({ color: b.color, value: (by.get(b.id) || 0) / 60, tip: `${dayName(day)} ${day.getDate()} · ${b.name}: ${S.fmtDur(by.get(b.id) || 0)}` })),
     };
   });
   const parts = st().blocks.map((b) => ({ label: b.name, color: b.color, value: byBlock.get(b.id) || 0, time: S.fmtDur(byBlock.get(b.id) || 0) }));
 
   // % dia a dia
-  const lastDay = ui.weekOffset === 0 ? todayIdx : ui.weekOffset < 0 ? 6 : -1;
-  const dayLabels = S.DAYS_SHORT;
+  const lastDay = todayIdx >= 0 ? todayIdx : period.end <= new Date() ? period.days.length - 1 : -1;
+  const dayLabels = period.days.map(dayShort);
   const series = [];
   if (goals.length) {
     const vals = (filter) => dayLabels.map((_, i) => {
       if (i > lastDay) return null;
       const gs = goals.filter(filter);
       if (!gs.length) return null;
-      return Math.round(gs.reduce((a, g) => a + S.goalProgress(g, mon, S.addDays(mon, i)), 0) / gs.length);
+      return Math.round(gs.reduce((a, g) => a + S.goalProgress(g, period, period.days[i]), 0) / gs.length);
     });
     for (const x of perBlock) if (x.n) series.push({ label: x.block.name, color: x.block.color, values: vals((g) => g.blockId === x.block.id) });
     series.push({ label: 'Total', color: 'var(--ink)', main: true, values: vals(() => true) });
@@ -472,7 +477,7 @@ function viewWeek() {
   for (const b of st().blocks) {
     const keys = new Set(segs.filter((g) => g.blockId === b.id).map((g) => g.itemId || ''));
     for (const k of keys) {
-      const cells = S.DAYS_SHORT.map((_, i) => S.segmentsBetween(S.addDays(mon, i), S.addDays(mon, i + 1)).filter((g) => g.blockId === b.id && (g.itemId || '') === k).reduce((a, g) => a + S.secs(g), 0));
+      const cells = period.days.map((day) => S.segmentsBetween(day, S.addDays(day, 1)).filter((g) => g.blockId === b.id && (g.itemId || '') === k).reduce((a, g) => a + S.secs(g), 0));
       itemRows.push({ b, name: k ? S.labelOf({ blockId: b.id, itemId: k }) : `${b.name} (general)`, cells, tot: cells.reduce((a, c) => a + c, 0) });
     }
   }
@@ -481,7 +486,7 @@ function viewWeek() {
   <header class="page-h">
     <div class="week-nav">
       <button class="icon-btn" data-act="week" data-d="-1" aria-label="Setmana anterior">${icon('left')}</button>
-      <div><p class="eyebrow">${ui.weekOffset === 0 ? 'Aquesta setmana' : ui.weekOffset === -1 ? 'Setmana passada' : ui.weekOffset === 1 ? 'Setmana vinent' : 'Setmana'}</p><h1 class="h-range">${esc(S.fmtRange(mon))}</h1></div>
+      <div><p class="eyebrow">${ui.weekOffset === 0 ? 'Aquesta setmana' : ui.weekOffset === -1 ? 'Setmana passada' : ui.weekOffset === 1 ? 'Setmana vinent' : 'Setmana'}</p><h1 class="h-range">${esc(S.fmtRange(period))}</h1><button class="link-btn sm" data-act="shift-week" data-week="${key}">${st().weekShift[key] || period.days.length !== 7 ? `${period.days.length} dies · ` : ''}Canvia el dia d'inici</button></div>
       <button class="icon-btn" data-act="week" data-d="1" aria-label="Setmana següent">${icon('right')}</button>
     </div>
   </header>
@@ -511,10 +516,10 @@ function viewWeek() {
       const pb = perBlock.find((x) => x.block.id === b.id);
       return `<div class="goal-block" style="--c:${b.color}">
         <div class="gb-h"><span class="dot"></span><h3>${esc(b.name)}</h3>${pb.n ? `<b class="gb-pct">${pb.pct} %</b>` : ''}<button class="icon-btn sm" data-act="add-goal" data-block="${b.id}" data-week="${key}" aria-label="Afegeix objectiu">${icon('plus', 18)}</button></div>
-        ${gs.map(([g, p]) => goalRow(g, p, key, mon)).join('') || `<button class="empty-goal" data-act="add-goal" data-block="${b.id}" data-week="${key}">+ Afegeix un objectiu de ${esc(b.name.toLowerCase())}</button>`}
+        ${gs.map(([g, p]) => goalRow(g, p, key, period)).join('') || `<button class="empty-goal" data-act="add-goal" data-block="${b.id}" data-week="${key}">+ Afegeix un objectiu de ${esc(b.name.toLowerCase())}</button>`}
       </div>`;
     }).join('')}
-    ${ui.weekOffset >= 0 && prevPendingCount(mon) ? `<button class="btn-small" data-act="carry" data-week="${key}">${icon('right', 16)} Porta ${prevPendingCount(mon)} objectius pendents de la setmana anterior</button>` : ''}
+    ${ui.weekOffset >= 0 && prevPendingCount(period) ? `<button class="btn-small" data-act="carry" data-week="${key}">${icon('right', 16)} Porta ${prevPendingCount(period)} objectius pendents de la setmana anterior</button>` : ''}
   </section>
 
   ${series.length ? `<section class="card">
@@ -531,7 +536,7 @@ function viewWeek() {
   ${itemRows.length ? `<section class="card">
     <h2>Detall per dies</h2>
     <div class="grid-wrap"><table class="day-grid">
-      <thead><tr><th></th>${S.DAYS_SHORT.map((d, i) => `<th class="${i === todayIdx ? 'hl' : ''}">${d}</th>`).join('')}<th>Total</th></tr></thead>
+      <thead><tr><th></th>${dayLabels.map((d, i) => `<th class="${i === todayIdx ? 'hl' : ''}">${d}</th>`).join('')}<th>Total</th></tr></thead>
       <tbody>${itemRows.map((r) => `<tr style="--c:${r.b.color}"><td class="gn"><span class="dot"></span>${esc(r.name)}</td>${r.cells.map((c) => `<td>${c >= 60 ? Math.round(c / 60) : ''}</td>`).join('')}<td class="gt">${S.fmtDur(r.tot, { short: true })}</td></tr>`).join('')}</tbody>
     </table></div>
     <p class="muted small">Minuts per dia.</p>
@@ -559,11 +564,10 @@ function balanceNote(parts, total) {
   return `<p class="balance">${notes.join(' ')} És el repartiment que volies?</p>`;
 }
 
-function goalRow(g, p, key, mon) {
+function goalRow(g, p, key, period) {
   let meta = '';
   if (g.targetMin) {
-    const end = S.addDays(mon, 7);
-    const segs = S.segmentsBetween(mon, end).filter((x) => (g.itemId ? x.itemId === g.itemId : x.blockId === g.blockId));
+    const segs = S.segmentsBetween(period.start, period.end).filter((x) => (g.itemId ? x.itemId === g.itemId : x.blockId === g.blockId));
     const min = Math.round(segs.reduce((t, x) => t + S.secs(x), 0) / 60);
     meta = `${min} de ${g.targetMin} min`;
   }
@@ -577,12 +581,12 @@ function goalRow(g, p, key, mon) {
   </div>`;
 }
 
-function prevPendingCount(mon) {
-  const pk = S.isoDate(S.addDays(mon, -7));
-  const pw = st().weeks[pk]; if (!pw) return 0;
-  const cur = st().weeks[S.isoDate(mon)];
+function prevPendingCount(period) {
+  const prev = S.shiftPeriod(period, -1);
+  const pw = st().weeks[prev.key]; if (!pw) return 0;
+  const cur = st().weeks[period.key];
   const carried = new Set(((cur && cur.goals) || []).map((g) => g.carriedFrom).filter(Boolean));
-  return pw.goals.filter((g) => S.goalProgress(g, S.addDays(mon, -7)) < 100 && !carried.has(g.id)).length;
+  return pw.goals.filter((g) => S.goalProgress(g, prev) < 100 && !carried.has(g.id)).length;
 }
 
 function lessonCard(l, i, key) {
@@ -601,23 +605,24 @@ function courseRange() {
   const first = st().sessions.length ? new Date(Math.min(...st().sessions.map((s) => s.start))) : new Date();
   if (!start) start = first;
   let end = p.courseEnd ? S.parseISO(p.courseEnd) : null;
-  return { start: S.mondayOf(start), end };
+  return { start, end };
 }
 
 function viewCourse() {
   const { start, end } = courseRange();
   const today = new Date();
-  const lastMon = S.mondayOf(end && end < today ? end : today);
-  const weeks = [];
-  for (let m = new Date(start); m <= lastMon; m = S.addDays(m, 7)) weeks.push(new Date(m));
-  const segsAll = S.segmentsBetween(start, S.addDays(lastMon, 7));
+  const lastP = S.periodOf(end && end < today ? end : today);
+  const periods = [];
+  for (let p = S.periodOf(start); p.start <= lastP.start && periods.length < 80; p = S.shiftPeriod(p, 1)) periods.push(p);
+  const weeks = periods.map((p) => p.start);
+  const segsAll = S.segmentsBetween(periods[0].start, lastP.end);
   const total = segsAll.reduce((a, g) => a + S.secs(g), 0);
   const byBlock = S.totalsBy(segsAll, (g) => g.blockId);
   const days = new Set(segsAll.map((g) => S.isoDate(new Date(g.start))));
   const streak = streaks();
 
   const columns = weeks.map((m, i) => {
-    const ss = S.segmentsBetween(m, S.addDays(m, 7));
+    const ss = S.segmentsBetween(periods[i].start, periods[i].end);
     const by = S.totalsBy(ss, (g) => g.blockId);
     const tot = [...by.values()].reduce((a, b) => a + b, 0);
     return {
@@ -636,10 +641,10 @@ function viewCourse() {
   const topZones = Object.entries(zones).sort((a, b) => b[1] - a[1]).slice(0, 3);
 
   // assoliment d'objectius setmana a setmana
-  const goalHist = weeks.map((m) => {
-    const w = st().weeks[S.isoDate(m)];
+  const goalHist = periods.map((p) => {
+    const w = st().weeks[p.key];
     if (!w || !w.goals.length) return null;
-    return Math.round(w.goals.reduce((a, g) => a + S.goalProgress(g, m), 0) / w.goals.length);
+    return Math.round(w.goals.reduce((a, g) => a + S.goalProgress(g, p), 0) / w.goals.length);
   });
   const withGoals = goalHist.filter((v) => v != null);
 
@@ -770,6 +775,9 @@ function viewSettings() {
     <label class="fld"><span>Curs acadèmic</span><input data-prof="courseLabel" value="${esc(p.courseLabel)}" placeholder="p. ex. 2026-2027 · 2n curs"></label>
     <div class="two"><label class="fld"><span>Inici del curs</span><input type="date" data-prof="courseStart" value="${esc(p.courseStart)}"></label>
     <label class="fld"><span>Final del curs</span><input type="date" data-prof="courseEnd" value="${esc(p.courseEnd)}"></label></div>
+    <label class="fld"><span>Dia de classe (la setmana comença aquest dia)</span><select data-prof="weekStartDay">
+      ${S.DAYS.map((d, i) => `<option value="${i}" ${(p.weekStartDay || 0) === i ? 'selected' : ''}>${d}</option>`).join('')}</select></label>
+    <p class="muted small">Si una setmana la classe canvia de dia, ho pots ajustar només per a aquella setmana des de la pestanya Setmana.</p>
     <label class="fld"><span>Objectiu diari orientatiu (minuts, opcional)</span><input type="number" inputmode="numeric" min="0" step="15" data-prof="dailyTargetMin" value="${p.dailyTargetMin || ''}" placeholder="—"></label>
     <p class="muted small">L'objectiu diari és una referència per organitzar-te, no una competició. La qualitat de l'estudi compta més que les hores.</p>
   </section>
@@ -940,7 +948,7 @@ function openShareSheet(mon) {
     el.querySelector('#sh-bal').onchange = (e) => { opts.balance = e.target.checked; redraw(); };
     el.querySelector('#sh-goals').onchange = (e) => { opts.goals = e.target.checked; redraw(); };
     const blob = () => new Promise((r) => cv.toBlob(r, 'image/png'));
-    const name = `setmana-${S.isoDate(mon)}.png`;
+    const name = `setmana-${S.isoDate(mon.start)}.png`;
     el.querySelector('#sh-save').onclick = async () => {
       const a = document.createElement('a'); a.href = URL.createObjectURL(await blob()); a.download = name; a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 4000);
@@ -951,6 +959,29 @@ function openShareSheet(mon) {
         try { await navigator.share({ files: [file] }); } catch (e) { /* cancel·lat */ }
       } else { el.querySelector('#sh-save').click(); toast('Imatge desada'); }
     };
+  });
+}
+
+// Una setmana concreta pot començar un altre dia (la classe s'ha mogut). L'anterior s'allarga o s'escurça.
+function openShiftSheet(key) {
+  const base = S.parseISO(key);
+  const cur = st().weekShift[key] || key;
+  const min = S.isoDate(S.addDays(base, -4)), max = S.isoDate(S.addDays(base, 4));
+  openSheet(`
+    <h2>Inici d'aquesta setmana</h2>
+    <p class="muted small">Normalment la setmana comença ${S.DAYS[P().weekStartDay || 0].toLowerCase()}, el dia de classe. Si aquesta setmana la classe és un altre dia, tria'l aquí: la setmana anterior s'allargarà o s'escurçarà fins aquest dia.</p>
+    <label class="fld"><span>Primer dia de la setmana</span><input type="date" id="sw-date" value="${cur}" min="${min}" max="${max}"></label>
+    <div class="sh-actions">
+      ${st().weekShift[key] ? '<button class="btn-ghost" id="sw-reset">Torna al dia habitual</button>' : '<button class="btn-ghost" data-close-btn>Cancel·la</button>'}
+      <button class="btn-primary" id="sw-save">Desa</button>
+    </div>`, (el) => {
+    el.querySelector('#sw-save').onclick = () => {
+      const v = el.querySelector('#sw-date').value;
+      if (!v || v < min || v > max) { toast('Tria un dia proper a l\'inici habitual'); return; }
+      S.update((s) => { if (v === key) delete s.weekShift[key]; else s.weekShift[key] = v; });
+      closeSheet(); render();
+    };
+    const r = el.querySelector('#sw-reset'); if (r) r.onclick = () => { S.update((s) => { delete s.weekShift[key]; }); closeSheet(); render(); };
   });
 }
 
@@ -1207,26 +1238,27 @@ document.addEventListener('click', async (e) => {
     case 'goal-step': {
       S.update(() => {
         const w = S.weekData(el.dataset.week); const g = w.goals.find((x) => x.id === el.dataset.id);
-        const mon = S.parseISO(el.dataset.week);
-        const cur = S.goalProgress(g, mon);
+        const per = S.periodOfKey(el.dataset.week); const mon = per.start;
+        const cur = S.goalProgress(g, per);
         const nextV = cur >= 100 ? 0 : Math.min(100, Math.floor(cur / 25) * 25 + 25);
         // l'avenç es data avui (o dins la setmana si se n'està revisant una d'anterior)
-        const t = Math.min(now(), S.addDays(mon, 7).getTime() - 1000);
+        const t = Math.min(now(), per.end.getTime() - 1000);
         g.log = [...(g.log || []), { t: Math.max(t, mon.getTime()), v: nextV }];
       });
       feedback(true); render(); break;
     }
     case 'carry': {
-      const key = el.dataset.week; const mon = S.parseISO(key); const pk = S.isoDate(S.addDays(mon, -7));
+      const key = el.dataset.week; const prev = S.shiftPeriod(S.periodOfKey(key), -1); const pk = prev.key;
       S.update((s) => {
         const w = S.weekData(key); const carried = new Set(w.goals.map((g) => g.carriedFrom));
-        for (const g of s.weeks[pk].goals) if (S.goalProgress(g, S.addDays(mon, -7)) < 100 && !carried.has(g.id)) {
+        for (const g of s.weeks[pk].goals) if (S.goalProgress(g, prev) < 100 && !carried.has(g.id)) {
           w.goals.push({ ...g, id: S.uid(), log: [], carriedFrom: g.id });
         }
       });
       render(); break;
     }
-    case 'share-week': openShareSheet(S.parseISO(el.dataset.week)); break;
+    case 'shift-week': openShiftSheet(el.dataset.week); break;
+    case 'share-week': openShareSheet(S.periodOfKey(el.dataset.week)); break;
     case 'add-lesson': openLessonSheet(el.dataset.week); break;
     case 'edit-lesson': openLessonSheet(el.dataset.week, +el.dataset.i); break;
     case 'task-goal': {
@@ -1281,6 +1313,7 @@ document.addEventListener('change', (e) => {
     const k = t.dataset.prof;
     let v = t.type === 'checkbox' ? t.checked : t.type === 'number' ? (+t.value || 0) : t.value.trim();
     if (k === 'assistantName') v = normalize(v).split(' ').slice(0, 2).join(' ') || 'pep';
+    if (k === 'weekStartDay') { S.setWeekStartDay(+t.value); ui.weekOffset = 0; toast(`La setmana comença ${S.DAYS[+t.value].toLowerCase()}`); render(); return; }
     S.update((s) => { s.profile[k] = v; });
     if (k === 'voiceEnabled' && v) { ensureVocab(); }
     if (k === 'voiceEnabled' && !v) voice.stop();
