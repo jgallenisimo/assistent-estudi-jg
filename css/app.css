@@ -325,3 +325,5 @@ textarea { resize: vertical; line-height: 1.4; }
 .vlog li span { color: var(--muted); font-variant-numeric: tabular-nums; }
 .vlog li em { display: block; font-style: normal; color: var(--muted); font-size: 12px; }
 .vlog li.rej { opacity: .6; }
+.contact { list-style: none; padding: 0; margin: 0 0 12px; display: grid; gap: 6px; }
+.contact a { text-underline-offset: 3px; }

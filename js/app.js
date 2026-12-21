@@ -790,6 +790,11 @@ function viewSettings() {
   <section class="card about">
     <h2>Sobre l'Assistent d'estudi</h2>
     <p class="small">Eina gratuïta de planificació i registre de l'estudi pensada per a estudiants de violoncel de grau superior, i en particular per als alumnes de la classe d'Amparo Lacruz al Conservatori Superior de Música del Liceu. És un projecte independent, no una eina oficial del centre.</p>
+    <p class="small">Desenvolupada per <b>Jordi</b>. Per a suggeriments, errors o qualsevol consulta:</p>
+    <ul class="contact small">
+      <li><a href="mailto:jordigallensimo@gmail.com?subject=Assistent%20d'estudi">jordigallensimo@gmail.com</a></li>
+      <li><a href="https://www.instagram.com/jordigallensimo/" target="_blank" rel="noopener">Instagram @jordigallensimo</a></li>
+    </ul>
     <p class="small muted">Sense comptes ni publicitat. Reconeixement de veu: Vosk (model català).</p>
     <button class="link-btn danger" data-act="wipe">Esborra totes les dades</button>
   </section>
