@@ -71,6 +71,8 @@ document.addEventListener('visibilitychange', () => {
 // ---------------------------------------------------------------- veu
 const voice = new VoiceControl({
   onCommand: (action, phrase) => {
+    // Cap ordre de veu mentre hi ha un full obert (resum de sessió, formularis…)
+    if (!sheet.hidden || (st().active && st().active.finishedAt)) return;
     ui.heard = `${wakeName()} ${phrase}`; ui.heardOk = true;
     if (action.type === 'stop') {
       // Mai no s'acaba la sessió directament per veu: cal confirmar-ho (tocant o repetint l'ordre)
@@ -185,16 +187,23 @@ function resumeSeg() { const r = st().active && st().active.lastRef; if (r) swit
 
 function finishSession() {
   if (!st().active) return;
-  S.update((s) => closeCurrent(s));
+  // Es fixa l'hora final ara: res del que passi mentre el resum és obert (ni l'app en segon pla) no suma temps
+  S.update((s) => { closeCurrent(s); s.active.finishedAt = now(); });
+  voice.stop(); keepAwake(false);
   openFinishSheet();
+}
+function reopenSession() {
+  S.update((s) => { if (s.active) delete s.active.finishedAt; });
+  keepAwake(true);
+  if (P().voiceEnabled) startVoice();
 }
 
 function commitSession(wellbeing, note) {
   S.update((s) => {
     const a = s.active; if (!a) return;
-    if (a.segments.length) {
-      s.sessions.push({ id: a.id, start: a.start, end: now(), segments: a.segments.map((g) => ({ blockId: g.blockId, itemId: g.itemId, start: g.start, end: g.end })), wellbeing, note });
-    }
+    const end = a.finishedAt || now();
+    const segs = a.segments.filter((g) => g.start < end).map((g) => ({ blockId: g.blockId, itemId: g.itemId, start: g.start, end: Math.min(g.end ?? end, end) }));
+    if (segs.length) s.sessions.push({ id: a.id, start: a.start, end, segments: segs, wellbeing, note });
     s.active = null;
   });
   voice.stop(); keepAwake(false);
@@ -403,6 +412,7 @@ function renderVoicePill() {
 function tick() {
   const a = st().active;
   if (!a) return;
+  if (a.finishedAt) return;
   const total = a.segments.reduce((t, g) => t + ((g.end ?? now()) - g.start), 0) / 1000;
   const e1 = $('#pr-total'); if (e1) e1.textContent = S.fmtClock(total);
   const cur = a.current != null ? a.segments[a.current] : null;
@@ -814,7 +824,12 @@ function closeSheet() {
   sheet.classList.remove('open');
   setTimeout(() => { sheet.hidden = true; sheet.innerHTML = ''; }, 200);
 }
-sheet.addEventListener('click', (e) => { if (e.target.matches('[data-close]') || e.target.closest('[data-close-btn]')) closeSheet(); });
+sheet.addEventListener('click', (e) => {
+  if (e.target.matches('[data-close]') || e.target.closest('[data-close-btn]')) {
+    closeSheet();
+    if (st().active && st().active.finishedAt) { reopenSession(); render(); }
+  }
+});
 
 function itemOptions(blockId, selected) {
   const b = S.findBlock(blockId);
@@ -825,7 +840,7 @@ function blockOptions(sel) { return st().blocks.map((b) => `<option value="${b.i
 // Final de sessió: resum + benestar
 function openFinishSheet(existing) {
   const sess = existing || st().active;
-  const segs = sess.segments.map((g) => ({ ...g, end: g.end ?? now() }));
+  const segs = sess.segments.map((g) => ({ ...g, end: g.end ?? sess.finishedAt ?? now() }));
   const by = S.totalsBy(segs, (g) => (g.itemId ? g.itemId : 'b:' + g.blockId));
   const total = segs.reduce((a, g) => a + S.secs(g), 0);
   const wb = { ...(sess.wellbeing || {}) }; wb.zones = [...(wb.zones || [])];
@@ -882,7 +897,7 @@ function openFinishSheet(existing) {
       }
       closeSheet(); render();
     };
-    const back = el.querySelector('#f-back'); if (back) back.onclick = () => { closeSheet(); resumeSeg(); render(); };
+    const back = el.querySelector('#f-back'); if (back) back.onclick = () => { closeSheet(); reopenSession(); resumeSeg(); render(); };
     const dis = el.querySelector('#f-discard'); if (dis) dis.onclick = () => { discardSession(); closeSheet(); render(); };
     const del = el.querySelector('#f-del'); if (del) del.onclick = () => {
       if (!confirm('Vols esborrar aquesta sessió?')) return;
@@ -1248,7 +1263,9 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   navigator.serviceWorker.register('./sw.js').catch(() => {});
 }
 if (P().voiceEnabled) ensureVocab();
-if (st().active) {
+if (st().active && st().active.finishedAt) {
+  setTimeout(() => openFinishSheet(), 300);
+} else if (st().active) {
   // Sessió recuperada després de tancar l'app: el segment obert continua comptant des de l'hora d'inici
   keepAwake(true);
 }

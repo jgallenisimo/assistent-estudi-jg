@@ -71,6 +71,11 @@ function migrate(s) {
   s.weeks = s.weeks || {};
   s.events = s.events || [];
   if (s.active === undefined) s.active = null;
+  // Reparació (v0.3): cap segment d'una sessió desada pot quedar obert ni acabar després de la sessió
+  for (const ss of s.sessions) {
+    ss.segments = ss.segments.filter((g) => g.start < ss.end).map((g) => ({ ...g, end: Math.min(g.end ?? ss.end, ss.end) }));
+  }
+  s.sessions = s.sessions.filter((ss) => ss.segments.length);
   s.version = 1;
   return s;
 }
@@ -131,8 +136,8 @@ export function labelOf(seg) {
 // Tots els segments (sessions tancades + sessió activa) com a {blockId,itemId,start,end}
 export function allSegments(now = Date.now()) {
   const out = [];
-  for (const s of state.sessions) for (const g of s.segments) out.push(g);
-  if (state.active) for (const g of state.active.segments) out.push({ ...g, end: g.end ?? now });
+  for (const s of state.sessions) for (const g of s.segments) out.push(g.end == null ? { ...g, end: s.end } : g);
+  if (state.active) for (const g of state.active.segments) out.push({ ...g, end: g.end ?? state.active.finishedAt ?? now });
   return out;
 }
 
