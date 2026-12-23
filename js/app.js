@@ -1,5 +1,5 @@
 import * as S from './store.js';
-import { icon } from './icons.js';
+import { icon, logoMark } from './icons.js';
 import { stackedBars, distribution, progressLine, ring, installTooltips } from './charts.js';
 import { drawCard, weekFacts } from './share.js';
 import { VoiceControl, normalize, loadVocabulary, unknownWords } from './voice.js';
@@ -275,6 +275,7 @@ function viewToday() {
 
   return `
   <header class="page-h">
+    <div class="brand">${logoMark()}<span>Assistent d'estudi</span></div>
     <p class="eyebrow">${esc(S.fmtDayLong(today))}</p>
     <h1>Avui</h1>
   </header>
@@ -286,7 +287,7 @@ function viewToday() {
         <p class="hero-num">${heroDur(total)}</p>
         ${target ? `<p class="muted small">Objectiu diari: ${S.fmtDur(target * 60)}</p>` : ''}
       </div>
-      ${target ? ring(Math.min(100, (total / 60 / target) * 100), { size: 72, color: 'var(--ink)' }) : ''}
+      ${target ? ring(Math.min(100, (total / 60 / target) * 100), { size: 72, color: 'var(--accent)' }) : ''}
     </div>
     ${total ? distribution(parts, total) : '<p class="muted small">Encara no has començat. Quan comencis una sessió, el temps es reparteix sol entre els blocs.</p>'}
   </section>
@@ -309,7 +310,7 @@ function viewToday() {
     ${ws.goals.length ? `
       <div class="block-rings">
         ${ws.perBlock.filter((x) => x.n).map((x) => `<div class="br">${ring(x.pct, { size: 58, color: x.block.color, stroke: 5 })}<span>${esc(x.block.name)}</span></div>`).join('')}
-        <div class="br total">${ring(ws.overall, { size: 58, color: 'var(--ink)', stroke: 5 })}<span>Total</span></div>
+        <div class="br total">${ring(ws.overall, { size: 58, color: 'var(--accent)', stroke: 5 })}<span>Total</span></div>
       </div>` : `<p class="muted small">Encara no has definit objectius per a aquesta setmana. Toca aquí per planificar-la.</p>`}
   </section>
 
@@ -495,7 +496,7 @@ function viewWeek() {
     <div class="hero-row">
       <div><p class="label">Total de la setmana</p><p class="hero-num">${heroDur(total)}</p>
       ${planned ? `<p class="muted small">Planificat: ${S.fmtDur(planned * 60)} · Real: ${S.fmtDur(total)}</p>` : ''}</div>
-      ${overall != null ? `<div class="ring-lab">${ring(overall, { size: 76, color: 'var(--ink)' })}<span>objectius</span></div>` : ''}
+      ${overall != null ? `<div class="ring-lab">${ring(overall, { size: 76, color: 'var(--accent)' })}<span>objectius</span></div>` : ''}
     </div>
     ${stackedBars(columns, { target })}
     <div class="legend">${st().blocks.map((b) => `<span><i style="background:${b.color}"></i>${esc(b.name)}</span>`).join('')}${target ? '<span><i class="tline"></i>Objectiu diari</span>' : ''}</div>
@@ -798,7 +799,7 @@ function viewSettings() {
   </section>
 
   <section class="card about">
-    <h2>Sobre l'Assistent d'estudi</h2>
+    <div class="brand">${logoMark()}<h2 style="margin:0">Sobre l'Assistent d'estudi</h2></div>
     <p class="small">Eina gratuïta per planificar i registrar l'estudi instrumental. Sense anuncis i sense comptes.</p>
     <p class="small"><b>Privacitat:</b> l'app no recull ni envia cap dada teva. Les sessions, els objectius i els ajustos es guarden només en aquest dispositiu, i el reconeixement de veu també funciona dins el dispositiu: l'àudio no surt del mòbil. Només tu pots fer-ne còpia o esborrar-les.</p>
     <p class="small">Desenvolupada per <b>Jordi Gallén</b>. Per a suggeriments, errors o qualsevol consulta:</p>

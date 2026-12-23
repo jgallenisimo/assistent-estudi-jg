@@ -4,7 +4,7 @@
 
 const KEY = 'assistent-estudi:v1';
 
-export const BLOCK_COLORS = ['#1F6FB2', '#C98416', '#B23A55', '#2A9D8F'];
+export const BLOCK_COLORS = ['#1F6FB2', '#C98416', '#B23A55', '#A39F99'];
 
 export const uid = () => Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-3);
 
@@ -74,6 +74,8 @@ function migrate(s) {
   s.events = s.events || [];
   if (s.active === undefined) s.active = null;
   s.weekShift = s.weekShift || {};
+  // v1.0: «Altres» passa a gris perquè el turquesa és el color de la marca
+  for (const b of s.blocks) if ((b.color || '').toUpperCase() === '#2A9D8F') b.color = '#A39F99';
   // Reparació (v0.3): cap segment d'una sessió desada pot quedar obert ni acabar després de la sessió
   for (const ss of s.sessions) {
     ss.segments = ss.segments.filter((g) => g.start < ss.end).map((g) => ({ ...g, end: Math.min(g.end ?? ss.end, ss.end) }));

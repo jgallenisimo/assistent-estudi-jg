@@ -1,8 +1,9 @@
 // Targeta de setmana per compartir: centrada en el procés (dies, equilibri, fites), mai en hores ni comparatives.
 import * as S from './store.js';
+import { LOGO_PATH } from './icons.js';
 
 const W = 1080, H = 1350;
-const PAPER = '#F3F0EA', INK = '#1D1C1A', MUTED = '#6E6A63', LINE = '#DDD7CC';
+const PAPER = '#F4F2F0', INK = '#111111', MUTED = '#5C5C5C', LINE = '#DEDAD5';
 
 export function weekFacts(period) {
   const mon = period.start;
@@ -121,7 +122,10 @@ export async function drawCard(canvas, period, opts) {
   c.strokeStyle = LINE; c.lineWidth = 2; c.beginPath(); c.moveTo(X, H - 110); c.lineTo(W - X, H - 110); c.stroke();
   c.fillStyle = MUTED; c.font = '500 26px Inter';
   c.fillText('Assistent d’estudi', X, H - 62);
-  const bars = [S.get().blocks[0].color, S.get().blocks[1].color, S.get().blocks[2].color];
-  bars.forEach((col, i) => { c.fillStyle = col; c.beginPath(); c.roundRect(W - X - 150 + i * 52, H - 74, 44, 10, 5); c.fill(); });
+  // logotip
+  c.save(); c.translate(W - X - 26, H - 70); c.scale(0.26, 0.26);
+  c.fillStyle = INK; c.fill(new Path2D(LOGO_PATH));
+  c.fillStyle = '#6ECEDA'; c.beginPath(); c.arc(-23.09, 18.61, 29.06, 0, Math.PI * 2); c.fill();
+  c.restore();
   return f;
 }
