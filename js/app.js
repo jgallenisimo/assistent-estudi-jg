@@ -1,5 +1,6 @@
 import * as S from './store.js';
 import { icon, logoMark } from './icons.js';
+import { isNative, nativeKeepAwake, nativeShareFile } from './native.js';
 import { stackedBars, distribution, progressLine, ring, installTooltips } from './charts.js';
 import { drawCard, weekFacts } from './share.js';
 import { VoiceControl, normalize, loadVocabulary, unknownWords } from './voice.js';
@@ -54,6 +55,7 @@ function feedback(ok = true) {
 // Manté la pantalla encesa durant la sessió (necessari perquè el micròfon continuï actiu)
 let wakeLock = null;
 async function keepAwake(on) {
+  if (await nativeKeepAwake(on)) return;
   try {
     if (on && 'wakeLock' in navigator && !wakeLock) {
       wakeLock = await navigator.wakeLock.request('screen');
@@ -951,10 +953,12 @@ function openShareSheet(mon) {
     const blob = () => new Promise((r) => cv.toBlob(r, 'image/png'));
     const name = `setmana-${S.isoDate(mon.start)}.png`;
     el.querySelector('#sh-save').onclick = async () => {
+      if (isNative) { await nativeShareFile(await blob(), name, 'Targeta de la setmana'); return; }
       const a = document.createElement('a'); a.href = URL.createObjectURL(await blob()); a.download = name; a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 4000);
     };
     el.querySelector('#sh-share').onclick = async () => {
+      if (isNative) { await nativeShareFile(await blob(), name, 'Targeta de la setmana'); return; }
       const file = new File([await blob()], name, { type: 'image/png' });
       if (navigator.canShare && navigator.canShare({ files: [file] })) {
         try { await navigator.share({ files: [file] }); } catch (e) { /* cancel·lat */ }
@@ -1188,7 +1192,9 @@ async function exportBackup() {
   const name = `assistent-estudi-${S.isoDate(new Date())}.json`;
   const file = new File([data], name, { type: 'application/json' });
   try {
-    if (navigator.canShare && navigator.canShare({ files: [file] }) && (isIOS || isAndroid)) {
+    if (isNative) {
+      await nativeShareFile(file, name, 'Còpia de l\'Assistent d\'estudi');
+    } else if (navigator.canShare && navigator.canShare({ files: [file] }) && (isIOS || isAndroid)) {
       await navigator.share({ files: [file], title: 'Còpia de l\'Assistent d\'estudi' });
     } else {
       const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; a.click();
@@ -1343,7 +1349,7 @@ async function ensureVocab() {
 // ---------------------------------------------------------------- inici
 installTooltips(document.body);
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
-if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+if (!isNative && 'serviceWorker' in navigator && location.protocol !== 'file:') {
   navigator.serviceWorker.register('./sw.js').catch(() => {});
 }
 if (P().voiceEnabled) ensureVocab();

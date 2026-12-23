@@ -1,10 +1,10 @@
 // Assistent d'estudi · service worker
 // L'app funciona sense connexió. El model de veu (43 MB) no passa per aquesta memòria:
 // el motor de veu el desa ell mateix dins el dispositiu el primer cop.
-const VERSION = 'v10-2026-12-23';
+const VERSION = 'v11-2026-12-23';
 const SHELL = [
   './', './index.html', './css/app.css', './manifest.webmanifest',
-  './js/app.js', './js/store.js', './js/charts.js', './js/voice.js', './js/icons.js', './js/share.js',
+  './js/app.js', './js/store.js', './js/charts.js', './js/voice.js', './js/icons.js', './js/share.js', './js/native.js',
   './fonts/serif.woff2', './fonts/serif-italic.woff2', './fonts/inter.woff2',
   './icons/icon-192.png', './icons/apple-touch-icon.png',
 ];

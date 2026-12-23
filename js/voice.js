@@ -3,8 +3,11 @@
 // Només s'escolten frases tancades («pep escales», «pep pausa»...), de manera que la música
 // i les converses es descarten com a so desconegut.
 
-const MODEL_URL = new URL('../models/ca.tar.gz', import.meta.url).href;
-const WORDS_URL = new URL('../models/ca-words.txt.gz', import.meta.url).href;
+// A l'app Android els fitxers .gz es descomprimirien en empaquetar-los; s'hi copien amb el nom acabat en .bin.
+const NATIVE = !!(globalThis.Capacitor && globalThis.Capacitor.isNativePlatform && globalThis.Capacitor.isNativePlatform());
+const SUFFIX = NATIVE || globalThis.__forceBin ? '.bin' : '';
+const MODEL_URL = new URL('../models/ca.tar.gz' + SUFFIX, import.meta.url).href;
+const WORDS_URL = new URL('../models/ca-words.txt.gz' + SUFFIX, import.meta.url).href;
 const VOSK_URL = new URL('../vendor/vosk.js', import.meta.url).href;
 
 export const COMMANDS = {
