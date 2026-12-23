@@ -124,6 +124,7 @@ export async function drawCard(canvas, period, opts) {
   c.fillText('Assistent d’estudi', X, H - 62);
   // logotip
   c.save(); c.translate(W - X - 26, H - 70); c.scale(0.26, 0.26);
+  c.rotate(-Math.PI / 2);
   c.fillStyle = INK; c.fill(new Path2D(LOGO_PATH));
   c.fillStyle = '#6ECEDA'; c.beginPath(); c.arc(-23.09, 18.61, 29.06, 0, Math.PI * 2); c.fill();
   c.restore();
