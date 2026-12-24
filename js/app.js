@@ -560,9 +560,9 @@ function balanceNote(parts, total) {
   const tec = parts[0];
   const share = (p) => p.value / total;
   const notes = [];
-  if (tec && share(tec) < 0.12) notes.push(`La ${tec.label.toLowerCase()} ocupa només un ${Math.round(share(tec) * 100)} % del temps.`);
+  if (tec && share(tec) < 0.12) notes.push(`La ${esc(tec.label.toLowerCase())} ocupa només un ${Math.round(share(tec) * 100)} % del temps.`);
   const top = [...parts].sort((a, b) => b.value - a.value)[0];
-  if (share(top) > 0.7) notes.push(`${top.label} s'emporta el ${Math.round(share(top) * 100)} % del temps.`);
+  if (share(top) > 0.7) notes.push(`${esc(top.label)} s'emporta el ${Math.round(share(top) * 100)} % del temps.`);
   if (!notes.length) return '';
   return `<p class="balance">${notes.join(' ')} És el repartiment que volies?</p>`;
 }
@@ -1207,8 +1207,8 @@ async function exportBackup() {
 }
 async function importBackup(file) {
   try {
-    const data = JSON.parse(await file.text());
-    const n = (data.sessions || []).length;
+    const data = S.parseBackup(await file.text());
+    const n = data.sessions.length;
     if (!confirm(`Aquesta còpia té ${n} sessions. Substituirà totes les dades actuals. Continuar?`)) return;
     S.replaceAll(data); configureVoice(); toast('Dades recuperades'); render();
   } catch (e) { alert(e.message || 'Fitxer no vàlid'); }
