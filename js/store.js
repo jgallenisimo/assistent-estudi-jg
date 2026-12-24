@@ -349,7 +349,7 @@ export function fmtDur(sec, { short = false } = {}) {
   sec = Math.round(sec);
   const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60);
   if (short) return h ? `${h} h ${pad(m)}` : `${m} min`;
-  if (h) return `${h} h ${m} min`;
+  if (h) return m ? `${h} h ${m} min` : `${h} h`;
   return `${m} min`;
 }
 

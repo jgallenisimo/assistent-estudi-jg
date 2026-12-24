@@ -12,17 +12,17 @@ function niceMax(v) {
 const fmtMinAxis = (m) => (m >= 60 ? `${+(m / 60).toFixed(1)} h`.replace('.', ',') : `${m} min`);
 
 // columns: [{label, sub, segments:[{color, value(min), tip}], total, highlight}]
-export function stackedBars(columns, { height = 180, target = 0, unit = 'min' } = {}) {
-  const W = 340, H = height, padL = 34, padB = 26, padT = 10, gap = 2;
+export function stackedBars(columns, { height = 180, width = 340, axisRight = false, target = 0 } = {}) {
+  const W = width, H = height, padL = axisRight ? 0 : 34, padR = axisRight ? 34 : 0, padB = 26, padT = 10, gap = 2;
   const max = niceMax(Math.max(target, ...columns.map((c) => c.total)));
   const innerH = H - padB - padT;
-  const bw = Math.min(28, ((W - padL) / columns.length) * 0.58);
-  const step = (W - padL) / columns.length;
+  const bw = Math.min(28, ((W - padL - padR) / columns.length) * 0.58);
+  const step = (W - padL - padR) / columns.length;
   const y = (v) => padT + innerH - (v / max) * innerH;
   let s = `<svg viewBox="0 0 ${W} ${H}" class="chart" role="img">`;
   for (const t of [0, max / 2, max]) {
-    s += `<line x1="${padL}" x2="${W}" y1="${y(t)}" y2="${y(t)}" class="grid"/>`;
-    s += `<text x="${padL - 6}" y="${y(t) + 3}" class="axis" text-anchor="end">${fmtMinAxis(Math.round(t))}</text>`;
+    s += `<line x1="${padL}" x2="${W - padR}" y1="${y(t)}" y2="${y(t)}" class="grid"/>`;
+    s += `<text x="${axisRight ? W - padR + 6 : padL - 6}" y="${y(t) + 3}" class="axis" text-anchor="${axisRight ? 'start' : 'end'}">${fmtMinAxis(Math.round(t))}</text>`;
   }
   if (target) {
     s += `<line x1="${padL}" x2="${W}" y1="${y(target)}" y2="${y(target)}" class="target"/>`;
