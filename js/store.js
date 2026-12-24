@@ -51,7 +51,6 @@ function defaults() {
   };
 }
 
-let state = load();
 const listeners = new Set();
 
 function load() {
@@ -61,6 +60,8 @@ function load() {
     return migrate(JSON.parse(raw));
   } catch (e) {
     console.error(e);
+    // Les dades no es poden llegir: se'n guarda una còpia abans de començar de nou
+    try { localStorage.setItem(KEY + ':illegible', localStorage.getItem(KEY)); } catch (err) { /* */ }
     return defaults();
   }
 }
@@ -69,21 +70,127 @@ function migrate(s) {
   const d = defaults();
   s.profile = { ...d.profile, ...(s.profile || {}) };
   s.blocks = s.blocks || d.blocks;
-  s.sessions = s.sessions || [];
+  s.sessions = objs(s.sessions);
   s.weeks = s.weeks || {};
   s.events = s.events || [];
   if (s.active === undefined) s.active = null;
   s.weekShift = s.weekShift || {};
   // v1.0: «Altres» passa a gris perquè el turquesa és el color de la marca
-  for (const b of s.blocks) if ((b.color || '').toUpperCase() === '#2A9D8F') b.color = '#A39F99';
+  for (const b of objs(s.blocks)) if (text(b.color).toUpperCase() === '#2A9D8F') b.color = '#A39F99';
   // Reparació (v0.3): cap segment d'una sessió desada pot quedar obert ni acabar després de la sessió
   for (const ss of s.sessions) {
-    ss.segments = ss.segments.filter((g) => g.start < ss.end).map((g) => ({ ...g, end: Math.min(g.end ?? ss.end, ss.end) }));
+    ss.segments = objs(ss.segments).filter((g) => g.start < ss.end).map((g) => ({ ...g, end: Math.min(g.end ?? ss.end, ss.end) }));
   }
   s.sessions = s.sessions.filter((ss) => ss.segments.length);
   s.version = 1;
-  return s;
+  return clean(s);
 }
+
+// ---------- Validació ----------
+// Totes les dades (les desades i les d'una còpia importada) passen per aquí abans d'arribar a la pantalla:
+// només es conserven els camps coneguts, amb el tipus correcte, i els identificadors i colors amb un format segur.
+const isObj = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
+const objs = (x) => (Array.isArray(x) ? x.filter(isObj) : []);
+const text = (x) => (typeof x === 'string' ? x : typeof x === 'number' ? String(x) : '');
+const idOf = (x) => text(x).replace(/[^\w-]/g, '_').slice(0, 64);
+const isTime = (x) => Number.isFinite(x) && x > 0 && x < 4102444800000; // fins a l'any 2100
+const dateOf = (x) => (/^(19|20)\d\d-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(x) ? x : '');
+const num = (x, min, max, def) => (Number.isFinite(x) && x >= min && x <= max ? x : def);
+
+function cleanProfile(p, d) {
+  const out = { ...d };
+  for (const k of Object.keys(d)) if (typeof p[k] === typeof d[k]) out[k] = p[k];
+  out.courseStart = dateOf(p.courseStart); out.courseEnd = dateOf(p.courseEnd);
+  out.lastBackup = isTime(p.lastBackup) ? p.lastBackup : null;
+  out.dailyTargetMin = num(p.dailyTargetMin, 0, 1440, 0);
+  out.weekStartDay = Number.isInteger(p.weekStartDay) ? num(p.weekStartDay, 0, 6, 0) : 0;
+  if (typeof p.focusShortcut === 'string') out.focusShortcut = p.focusShortcut;
+  return out;
+}
+
+function cleanSegments(list, blockIds, openEnd) {
+  return objs(list).map((g) => {
+    const o = { blockId: idOf(g.blockId), itemId: idOf(g.itemId) || null, start: g.start, end: openEnd && g.end == null ? null : g.end };
+    if (g.label) o.label = text(g.label);
+    return o;
+  }).filter((g) => blockIds.has(g.blockId) && isTime(g.start) && (g.end === null || (isTime(g.end) && g.end >= g.start)));
+}
+
+function cleanWellbeing(w) {
+  if (!isObj(w)) return undefined;
+  const out = {};
+  for (const k of ['energy', 'focus', 'tension', 'mood']) if ([1, 2, 3].includes(w[k])) out[k] = w[k];
+  out.zones = Array.isArray(w.zones) ? w.zones.filter((z) => typeof z === 'string') : [];
+  return out;
+}
+
+function cleanActive(a, blockIds) {
+  if (!isObj(a) || !isTime(a.start)) return null;
+  const segments = cleanSegments(a.segments, blockIds, true);
+  // Només el segment en curs pot estar obert
+  const cur = Number.isInteger(a.current) && isObj((a.segments || [])[a.current]) ? segments.findIndex((g) => g.end === null && g.start === a.segments[a.current].start) : -1;
+  const out = { id: idOf(a.id) || uid(), start: a.start, segments: segments.filter((g, i) => g.end !== null || i === cur), current: null, lastRef: null };
+  if (cur >= 0) out.current = out.segments.indexOf(segments[cur]);
+  if (isObj(a.lastRef) && blockIds.has(idOf(a.lastRef.blockId))) out.lastRef = { blockId: idOf(a.lastRef.blockId), itemId: idOf(a.lastRef.itemId) || null };
+  if (isTime(a.finishedAt)) out.finishedAt = a.finishedAt;
+  return out;
+}
+
+function cleanWeek(w, blockIds) {
+  return {
+    goals: objs(w.goals).filter((g) => blockIds.has(idOf(g.blockId))).map((g) => {
+      const o = {
+        id: idOf(g.id) || uid(), blockId: idOf(g.blockId), itemId: idOf(g.itemId) || null, text: text(g.text),
+        targetMin: num(g.targetMin, 1, 10080, null),
+        log: objs(g.log).filter((e) => isTime(e.t)).map((e) => ({ t: e.t, v: num(e.v, 0, 100, 0) })),
+      };
+      if (g.fromLesson) o.fromLesson = true;
+      if (g.carriedFrom) o.carriedFrom = idOf(g.carriedFrom);
+      return o;
+    }),
+    lessons: objs(w.lessons).map((l) => ({
+      date: dateOf(l.date), notes: text(l.notes),
+      tasks: objs(l.tasks).map((t) => ({ text: text(t.text), goalId: idOf(t.goalId) || null })),
+    })),
+    reflection: text(w.reflection), next: text(w.next),
+  };
+}
+
+function clean(s) {
+  const d = defaults();
+  const blocks = objs(s.blocks).map((b, i) => ({
+    id: idOf(b.id), name: text(b.name) || 'Bloc', voice: text(b.voice),
+    color: /^#[0-9a-f]{3,8}$/i.test(b.color) ? b.color : BLOCK_COLORS[i % BLOCK_COLORS.length],
+    items: objs(b.items).map((it) => {
+      const o = { id: idOf(it.id) || uid(), name: text(it.name), voice: text(it.voice) };
+      if (it.archived) o.archived = true;
+      return o;
+    }),
+  })).filter((b) => b.id);
+  if (!blocks.length) throw new Error('El fitxer no és una còpia de seguretat vàlida.');
+  const blockIds = new Set(blocks.map((b) => b.id));
+  const weeks = {}, weekShift = {};
+  for (const [k, w] of Object.entries(isObj(s.weeks) ? s.weeks : {})) if (dateOf(k) && isObj(w)) weeks[k] = cleanWeek(w, blockIds);
+  for (const [k, v] of Object.entries(isObj(s.weekShift) ? s.weekShift : {})) {
+    // L'inici d'una setmana només es pot moure uns quants dies
+    if (dateOf(k) && dateOf(v) && Math.abs(Date.parse(v) - Date.parse(k)) <= 6 * 86400000) weekShift[k] = v;
+  }
+  return {
+    version: 1,
+    profile: cleanProfile(isObj(s.profile) ? s.profile : {}, d.profile),
+    blocks,
+    sessions: objs(s.sessions).filter((x) => isTime(x.start) && isTime(x.end)).map((x) => {
+      const o = { id: idOf(x.id) || uid(), start: x.start, end: x.end, segments: cleanSegments(x.segments, blockIds, false), wellbeing: cleanWellbeing(x.wellbeing), note: text(x.note) };
+      if (x.manual) o.manual = true;
+      return o;
+    }).filter((x) => x.segments.length),
+    active: cleanActive(s.active, blockIds),
+    weeks, weekShift,
+    events: objs(s.events).filter((e) => dateOf(e.date)).map((e) => ({ id: idOf(e.id) || uid(), date: e.date, type: idOf(e.type), title: text(e.title) })),
+  };
+}
+
+let state = load();
 
 export function get() { return state; }
 
@@ -97,13 +204,17 @@ export function saveQuiet() { localStorage.setItem(KEY, JSON.stringify(state)); 
 
 export function subscribe(f) { listeners.add(f); return () => listeners.delete(f); }
 
-export function replaceAll(data) {
+// Llegeix i valida una còpia sense tocar les dades actuals
+export function parseBackup(raw) {
+  let data = null;
+  try { data = JSON.parse(raw); } catch (e) { /* */ }
   if (!data || !Array.isArray(data.blocks) || !Array.isArray(data.sessions)) {
     throw new Error('El fitxer no és una còpia de seguretat vàlida.');
   }
-  state = migrate(data);
-  save();
+  return migrate(data);
 }
+
+export function replaceAll(data) { state = data; save(); }
 
 export function resetAll() { state = defaults(); save(); }
 
