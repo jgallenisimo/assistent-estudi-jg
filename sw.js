@@ -1,7 +1,7 @@
 // Assistent d'estudi · service worker
 // L'app funciona sense connexió. El model de veu (43 MB) no passa per aquesta memòria:
 // el motor de veu el desa ell mateix dins el dispositiu el primer cop.
-const VERSION = 'v15-2026-12-25';
+const VERSION = 'v16-2026-12-25';
 const SHELL = [
   './', './index.html', './css/app.css', './manifest.webmanifest',
   './js/app.js', './js/store.js', './js/charts.js', './js/voice.js', './js/icons.js', './js/share.js', './js/native.js',
@@ -20,6 +20,7 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
   if (url.pathname.endsWith('/models/ca.tar.gz')) return; // directe a la xarxa
+  if (url.pathname.includes('/instala/')) return; // la pàgina d'instal·lació, sempre la darrera
   const lazy = LAZY.some((p) => url.pathname.endsWith(p));
   e.respondWith((async () => {
     const cache = await caches.open(VERSION);

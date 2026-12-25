@@ -23,8 +23,10 @@
   <link rel="icon" href="../icons/icon-192.png">
   <link rel="preload" href="../fonts/serif.woff2" as="font" type="font/woff2" crossorigin>
   <script>
-    // Si la icona s'ha creat apuntant aquí, passa directament a l'app.
-    if (navigator.standalone || matchMedia('(display-mode: standalone)').matches) location.replace('../');
+    // iPhone: si la icona s'ha creat apuntant aquí, passa directament a l'app.
+    // Només amb navigator.standalone (propi d'iOS): a Android, qui té la versió web instal·lada
+    // obre aquest enllaç dins d'aquella finestra i ha de poder baixar l'APK igualment.
+    if (navigator.standalone) location.replace('../');
     // El mòbil de qui obre la pàgina surt primer.
     if (/iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)) {
       document.documentElement.classList.add('ios');
