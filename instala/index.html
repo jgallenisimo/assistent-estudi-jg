@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="ca">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Instal·la l'Assistent d'estudi</title>
+  <meta name="description" content="Planifica i cronometra l'estudi del teu instrument, també amb la veu. Gratuïta, per a Android i iPhone.">
+  <meta name="theme-color" content="#F4F2F0" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="ca_ES">
+  <meta property="og:title" content="Assistent d'estudi">
+  <meta property="og:description" content="Planifica i cronometra l'estudi del teu instrument. Gratuïta, per a Android i iPhone.">
+  <meta property="og:url" content="https://jgallenisimo.github.io/assistent-estudi-jg/instala/">
+  <meta property="og:image" content="https://jgallenisimo.github.io/assistent-estudi-jg/instala/compartir.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <!-- A l'iPhone, «Afegeix a la pantalla d'inici» fa servir aquest manifest: la icona obre l'app, no aquesta pàgina. -->
+  <link rel="manifest" href="../manifest.webmanifest">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Estudi">
+  <link rel="apple-touch-icon" href="../icons/apple-touch-icon.png">
+  <link rel="icon" href="../icons/icon-192.png">
+  <link rel="preload" href="../fonts/serif.woff2" as="font" type="font/woff2" crossorigin>
+  <script>
+    // Si la icona s'ha creat apuntant aquí, passa directament a l'app.
+    if (navigator.standalone || matchMedia('(display-mode: standalone)').matches) location.replace('../');
+    // El mòbil de qui obre la pàgina surt primer.
+    if (/iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)) {
+      document.documentElement.classList.add('ios');
+    } else {
+      // Fora de l'iPhone, evita que el navegador ofereixi instal·lar també la versió web.
+      document.querySelector('link[rel=manifest]').remove();
+    }
+  </script>
+  <style>
+    @font-face { font-family: 'Instrument Serif'; src: url(../fonts/serif.woff2) format('woff2'); font-display: swap; }
+    @font-face { font-family: 'Instrument Serif'; src: url(../fonts/serif-italic.woff2) format('woff2'); font-style: italic; font-display: swap; }
+    @font-face { font-family: 'Inter'; src: url(../fonts/inter.woff2) format('woff2'); font-weight: 400 700; font-display: swap; }
+    :root { color-scheme: light; --bg: #F4F2F0; --surface: #FCFBFA; --ink: #111111; --ink-2: #333333; --muted: #5C5C5C; --line: #DEDAD5; --accent: #6ECEDA; }
+    @media (prefers-color-scheme: dark) {
+      :root { color-scheme: dark; --bg: #000000; --surface: #141414; --ink: #F4F2F0; --ink-2: #D0CDC9; --muted: #9A9792; --line: #2B2B2B; }
+    }
+    * { box-sizing: border-box; margin: 0; }
+    html { -webkit-text-size-adjust: 100%; }
+    body { background: var(--bg); color: var(--ink); font: 16px/1.5 'Inter', system-ui, -apple-system, Roboto, sans-serif; }
+    main { max-width: 460px; margin: 0 auto; padding: calc(env(safe-area-inset-top, 0px) + 32px) 18px calc(env(safe-area-inset-bottom, 0px) + 36px); display: flex; flex-direction: column; }
+    header { text-align: center; margin-bottom: 28px; }
+    .logo { width: 108px; height: 108px; display: block; margin: 0 auto 12px; }
+    h1, h2 { font-family: 'Instrument Serif', Georgia, serif; font-weight: 400; }
+    h1 { font-size: 50px; line-height: 1; letter-spacing: -.015em; }
+    .lead { color: var(--ink-2); font-size: 17px; margin: 14px auto 0; text-wrap: balance; }
+    .card { background: var(--surface); border: 1px solid var(--line); border-radius: 20px; padding: 20px; margin-bottom: 18px; }
+    .ios #iphone { order: 1; }
+    .ios #android { order: 2; }
+    h2 { font-size: 29px; line-height: 1.1; margin-bottom: 14px; }
+    .btn { display: flex; align-items: center; justify-content: center; min-height: 58px; border-radius: 16px; background: var(--accent); color: #111111; font-size: 17px; font-weight: 600; text-decoration: none; -webkit-tap-highlight-color: transparent; }
+    .btn:active { filter: brightness(.93); }
+    .btn:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+    .meta { text-align: center; color: var(--muted); font-size: 13px; margin-top: 8px; }
+    ol { margin-top: 14px; padding-left: 22px; }
+    li + li { margin-top: 6px; }
+    li::marker { font-variant-numeric: tabular-nums; }
+    @media (max-width: 350px) { h1 { font-size: 43px; } }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <svg class="logo" viewBox="-110 -110 220 220" aria-hidden="true"><g transform="rotate(-90)"><path fill="currentColor" d="M-30.6 8.2L-29.3 7.1L-27.8 6.1L-26.1 5.3L-24.4 4.8L-22.5 4.4L-20.5 4.3L-18.6 4.5L-16.6 5.0L-14.6 5.7L-12.8 6.7L-11.0 8.0L-9.4 9.5L-8.0 11.3L-6.9 13.2L-5.9 15.4L-5.3 17.7L-5.0 20.1L-5.0 22.6L-5.3 25.1L-6.0 27.6L-7.0 30.1L-8.4 32.4L-10.1 34.6L-12.1 36.5L-14.5 38.2L-17.0 39.6L-19.8 40.7L-22.8 41.4L-25.9 41.7L-29.1 41.6L-32.3 41.0L-35.5 40.0L-38.6 38.6L-41.5 36.7L-44.2 34.4L-46.6 31.7L-48.6 28.6L-50.3 25.3L-51.5 21.6L-52.3 17.8L-52.5 13.8L-52.2 9.7L-51.3 5.6L-49.8 1.6L-47.8 -2.2L-45.3 -5.8L-42.2 -9.2L-38.6 -12.1L-34.6 -14.6L-30.2 -16.5L-25.5 -17.9L-20.5 -18.6L-15.4 -18.7L-10.2 -18.1L-5.1 -16.8L-0.0 -14.7L4.8 -12.0L9.3 -8.5L13.4 -4.4L17.0 0.3L19.9 5.6L22.2 11.3L23.7 17.4L24.4 23.8L24.3 30.3L23.2 37.0L21.3 43.5L18.4 49.8L14.6 55.9L9.9 61.4L4.5 66.4L-1.7 70.8L-8.6 74.3L-16.1 76.9L-23.9 78.5L-32.1 79.1L-40.5 78.6L-48.9 76.9L-57.2 74.0L-65.1 70.0L-72.6 64.9L-79.5 58.7L-85.7 51.4L-90.9 43.2L-95.0 34.3L-98.0 24.6L-99.7 14.5L-100.0 3.9L-98.9 -6.7L-96.3 -17.4L-92.2 -27.8L-86.7 -37.8L-79.7 -47.1L-71.4 -55.6L-61.8 -63.1L-51.1 -69.3L-39.4 -74.2L-26.9 -77.5L-13.8 -79.1L-0.4 -79.0L13.2 -77.0L26.7 -73.2L39.8 -67.4L52.3 -59.8L63.9 -50.5L74.3 -39.4L83.4 -26.7L90.8 -12.7L96.4 2.5L100.0 18.6L100.0 18.6L93.9 2.8L86.0 -11.4L76.7 -23.9L66.2 -34.5L54.9 -43.3L43.0 -50.2L30.9 -55.2L18.7 -58.4L6.7 -60.0L-4.8 -60.0L-15.8 -58.6L-26.1 -55.9L-35.5 -52.1L-44.1 -47.3L-51.7 -41.7L-58.3 -35.5L-63.9 -28.7L-68.5 -21.6L-72.0 -14.2L-74.6 -6.7L-76.2 0.8L-76.9 8.3L-76.7 15.7L-75.5 22.8L-73.4 29.6L-70.5 35.9L-66.9 41.6L-62.6 46.6L-57.8 51.0L-52.5 54.6L-46.9 57.4L-41.2 59.4L-35.3 60.6L-29.4 61.0L-23.7 60.6L-18.2 59.4L-13.0 57.6L-8.1 55.1L-3.8 52.1L0.0 48.6L3.3 44.7L5.9 40.5L8.0 36.0L9.3 31.5L10.1 26.8L10.2 22.2L9.7 17.8L8.6 13.5L7.0 9.5L4.9 5.8L2.5 2.5L-0.4 -0.4L-3.6 -2.8L-6.9 -4.7L-10.5 -6.2L-14.1 -7.1L-17.7 -7.5L-21.3 -7.5L-24.8 -6.9L-28.1 -6.0L-31.1 -4.6L-34.0 -2.9L-36.5 -0.8L-38.6 1.5L-40.4 4.0L-41.8 6.7L-42.8 9.5L-43.4 12.4L-43.7 15.2L-43.5 18.0L-43.0 20.7L-42.1 23.3L-41.0 25.6L-39.5 27.8L-37.8 29.7L-36.0 31.3L-33.9 32.6L-31.8 33.6L-29.6 34.3L-27.3 34.7L-25.1 34.8L-22.9 34.6L-20.8 34.1L-18.9 33.3L-17.0 32.4L-15.4 31.2L-14.0 29.8L-12.8 28.3L-11.8 26.6L-11.1 24.9L-10.6 23.2L-10.4 21.4L-10.4 19.7L-10.6 18.0L-11.1 16.4L-11.7 14.9L-12.5 13.5L-13.5 12.2L-14.6 11.2L-15.9 10.3L-17.2 9.6L-18.5 9.1L-19.9 8.7L-21.3 8.6L-22.7 8.7L-24.0 8.9L-25.2 9.3L-26.4 9.9L-27.4 10.5L-28.4 11.4Z"/><circle cx="-23.09" cy="18.61" r="29.06" fill="#6ECEDA"/></g></svg>
+    <h1>Assistent <i>d’estudi</i></h1>
+    <p class="lead">Planifica i cronometra l’estudi del teu instrument. Gratuït, sense anuncis i sense comptes.</p>
+  </header>
+
+  <section class="card" id="android">
+    <h2>Android</h2>
+    <a class="btn" id="apk" href="https://github.com/jgallenisimo/assistent-estudi-jg/releases/download/v1.1.1/assistent-estudi-1.1.1.apk">Baixa l’app</a>
+    <p class="meta" id="versio">Versió 1.1.1 · 49 MB</p>
+    <ol>
+      <li>Obre el fitxer que s’ha baixat.</li>
+      <li>Si el mòbil t’avisa que l’app no ve de Google Play, permet la instal·lació des del navegador.</li>
+      <li>Prem «Instal·la».</li>
+    </ol>
+  </section>
+
+  <section class="card" id="iphone">
+    <h2>iPhone</h2>
+    <a class="btn" href="../">Obre l’Assistent</a>
+    <ol>
+      <li>Obre’l amb Safari.</li>
+      <li>Prem el botó de compartir i tria «Afegeix a la pantalla d’inici».</li>
+      <li>A partir d’ara, obre’l sempre des de la icona: és on es guarda el teu estudi.</li>
+    </ol>
+  </section>
+</main>
+<script>
+  // El botó apunta sempre a la darrera versió publicada. Si la consulta falla, queda l'enllaç escrit a la pàgina.
+  fetch('https://api.github.com/repos/jgallenisimo/assistent-estudi-jg/releases/latest')
+    .then(function (r) { return r.ok ? r.json() : Promise.reject(); })
+    .then(function (rel) {
+      var apk = rel.assets.filter(function (a) { return /\.apk$/.test(a.name); })[0];
+      if (!apk) return;
+      document.getElementById('apk').href = apk.browser_download_url;
+      document.getElementById('versio').textContent = 'Versió ' + rel.tag_name.replace(/^v/, '') + ' · ' + Math.round(apk.size / 1e6) + ' MB';
+    })
+    .catch(function () {});
+</script>
+</body>
+</html>
