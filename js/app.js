@@ -5,6 +5,7 @@ import { stackedBars, distribution, progressLine, ring, installTooltips } from '
 import { drawCard, weekFacts } from './share.js';
 import { VoiceControl, normalize, loadVocabulary, unknownWords } from './voice.js';
 
+const APP_VERSION = '1.1';
 const $ = (sel, el = document) => el.querySelector(sel);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const view = $('#view');
@@ -14,6 +15,8 @@ const isAndroid = /Android/i.test(navigator.userAgent);
 const ui = {
   tab: 'avui',
   weekOffset: 0,
+  weekTab: 'pla',   // pla · temps · revisio
+  setPage: null,    // secció oberta dins d'Ajustos (null = la llista)
   voiceStatus: 'off',
   voiceMsg: '',
   heard: '',
@@ -35,6 +38,17 @@ function toast(msg, kind = '') {
   $('#toasts').appendChild(t);
   setTimeout(() => t.classList.add('out'), 2200);
   setTimeout(() => t.remove(), 2700);
+}
+
+// Avís amb «Desfés» després d'esborrar alguna cosa
+function undoToast(msg, undo) {
+  document.querySelectorAll('.toast.undo').forEach((x) => x.remove());
+  const t = document.createElement('div');
+  t.className = 'toast undo';
+  t.innerHTML = `<span>${esc(msg)}</span><button type="button">Desfés</button>`;
+  t.querySelector('button').onclick = () => { t.remove(); undo(); render(); };
+  $('#toasts').appendChild(t);
+  setTimeout(() => t.remove(), 7000);
 }
 
 let beepCtx;
@@ -148,7 +162,7 @@ function configureVoice() {
 async function startVoice() {
   configureVoice();
   try {
-    ui.voiceStatus = 'loading'; ui.voiceMsg = voice.ready ? 'Activant el micròfon…' : 'Preparant el reconeixement de veu (el primer cop baixa uns 43 MB)…';
+    ui.voiceStatus = 'loading'; ui.voiceMsg = voice.ready ? 'Activant el micròfon…' : isNative ? 'Preparant el reconeixement de veu…' : 'Preparant el reconeixement de veu (el primer cop baixa uns 43 MB)…';
     renderVoicePill();
     await voice.start();
   } catch (e) {
@@ -237,7 +251,23 @@ function render() {
   window.scrollTo(0, scroll);
   renderVoicePill();
   renderBanner();
+  renderRunBar();
+  const hs = $('#course-chart'); if (hs) hs.scrollLeft = hs.scrollWidth; // el curs s'obre per la setmana actual
   tick();
+}
+
+// Sessió en marxa: barra fixa a la resta de pestanyes
+function renderRunBar() {
+  const el = $('#runbar');
+  const a = st().active;
+  const show = !!a && !a.finishedAt && ui.tab !== 'avui';
+  document.body.classList.toggle('has-run', show);
+  el.hidden = !show;
+  if (!show) { el.innerHTML = ''; return; }
+  const cur = a.current != null ? a.segments[a.current] : null;
+  const b = cur ? S.findBlock(cur.blockId) : null;
+  el.style.setProperty('--c', b ? b.color : '#A39F99');
+  el.innerHTML = `<span class="dot"></span><span class="rb-name">${cur ? esc(S.labelOf(cur)) : a.segments.length ? 'En pausa' : 'Sessió a punt'}</span><span class="rb-time" id="rb-time"></span><span class="rb-go">Torna-hi</span>`;
 }
 
 function blockTotalsToday() {
@@ -268,7 +298,7 @@ function viewToday() {
   const today = new Date();
   const { byBlock, total } = blockTotalsToday();
   const ws = weekSummary(0);
-  const parts = st().blocks.map((b) => ({ label: b.name, color: b.color, value: byBlock.get(b.id) || 0, time: S.fmtDur(byBlock.get(b.id) || 0) }));
+  const parts = st().blocks.filter((b) => byBlock.get(b.id)).map((b) => ({ label: b.name, color: b.color, value: byBlock.get(b.id), time: S.fmtDur(byBlock.get(b.id)) }));
   const target = P().dailyTargetMin;
   const todaySessions = st().sessions.filter((s) => S.isoDate(new Date(s.start)) === S.isoDate(today)).reverse();
   const next = upcomingEvent();
@@ -282,6 +312,14 @@ function viewToday() {
     <h1>Avui</h1>
   </header>
 
+  <div class="cta-stack">
+    <button class="btn-primary big" data-act="start">${icon('play', 22)}<span>Començar sessió</span></button>
+    <div class="cta-row wide-l">
+      <button class="btn-focus" data-act="focus">${icon('bellOff', 20)}<span>Mode concentració</span></button>
+      <button class="btn-ghost" data-act="manual">${icon('clock', 20)}<span>Afegir temps</span></button>
+    </div>
+  </div>
+
   <section class="card hero-card">
     <div class="hero-row">
       <div>
@@ -294,25 +332,14 @@ function viewToday() {
     ${total ? distribution(parts, total) : '<p class="muted small">Encara no has començat. Quan comencis una sessió, el temps es reparteix sol entre els blocs.</p>'}
   </section>
 
-  <div class="cta-stack">
-    <button class="btn-primary big" data-act="start">${icon('play', 22)}<span>Començar sessió</span></button>
-    <div class="cta-row">
-      <button class="btn-focus" data-act="focus">${icon('bellOff', 20)}<span>Mode concentració</span></button>
-      <button class="btn-ghost" data-act="manual">${icon('clock', 20)}<span>Afegir temps</span></button>
-    </div>
-    ${P().voiceEnabled
-      ? `<p class="hint">${icon('mic', 16)} Amb la sessió en marxa digues <b>«${esc(Wake())} escales»</b>, <b>«${esc(Wake())} estudis»</b>, <b>«${esc(Wake())} pausa»</b> o <b>«${esc(Wake())} fi»</b>.</p>`
-      : `<p class="hint">${icon('micOff', 16)} Les ordres de veu estan desactivades. <a href="#" data-act="go" data-tab="ajustos">Activa-les als ajustos</a>.</p>`}
-  </div>
-
   ${needBackup ? `<section class="card note-card"><p><b>Fa ${backupDays == null ? 'temps' : backupDays + ' dies'} que no fas còpia de seguretat.</b> Les dades només són en aquest dispositiu.</p><button class="btn-small" data-act="export">${icon('download', 16)} Fer còpia ara</button></section>` : ''}
 
-  <section class="card" data-act="go" data-tab="setmana">
+  <section class="card" data-act="go" data-tab="setmana" data-week-tab="pla">
     <p class="label">${S.fmtRange(ws.period)}</p><h2>Objectius de la setmana</h2>
     ${ws.goals.length ? `
       <div class="block-rings">
-        ${ws.perBlock.filter((x) => x.n).map((x) => `<div class="br">${ring(x.pct, { size: 58, color: x.block.color, stroke: 5 })}<span>${esc(x.block.name)}</span></div>`).join('')}
-        <div class="br total">${ring(ws.overall, { size: 58, color: 'var(--accent)', stroke: 5 })}<span>Total</span></div>
+        <div class="br total">${ring(ws.overall, { size: 50, color: 'var(--accent)', stroke: 5 })}<span>Total</span></div>
+        ${ws.perBlock.filter((x) => x.n).map((x) => `<div class="br">${ring(x.pct, { size: 50, color: x.block.color, stroke: 5 })}<span>${esc(x.block.name)}</span></div>`).join('')}
       </div>` : `<p class="muted small">Encara no has definit objectius per a aquesta setmana. Toca aquí per planificar-la.</p>`}
   </section>
 
@@ -409,7 +436,7 @@ function renderVoicePill() {
   const s = ui.voiceStatus;
   const heard = ui.heard ? `<span class="heard ${ui.heardOk ? 'ok' : ''}">«${esc(ui.heard)}»${ui.heardOk ? ' ✓' : ''}</span>` : '';
   if (s === 'listening') {
-    el.innerHTML = `<div class="voice-pill on"><span class="pulse"></span>${icon('mic', 18)}<span>Digues «${esc(Wake())} …»</span>${heard}<button class="vp-x" data-act="voice-stop" aria-label="Atura la veu">${icon('x', 16)}</button></div>`;
+    el.innerHTML = `<div class="voice-pill on"><span class="pulse"></span>${icon('mic', 18)}<span class="vp-t">Digues «${esc(Wake())} escales», «${esc(Wake())} pausa»…</span>${heard}<button class="vp-x" data-act="voice-stop" aria-label="Atura la veu">${icon('x', 16)}</button></div>`;
   } else if (s === 'loading') {
     el.innerHTML = `<div class="voice-pill">${icon('mic', 18)}<span>${esc(ui.voiceMsg)}</span></div>`;
   } else if (s === 'error') {
@@ -421,12 +448,12 @@ function renderVoicePill() {
 
 function tick() {
   const a = st().active;
-  if (!a) return;
-  if (a.finishedAt) return;
+  if (!a || a.finishedAt) return;
   const total = a.segments.reduce((t, g) => t + ((g.end ?? now()) - g.start), 0) / 1000;
   const e1 = $('#pr-total'); if (e1) e1.textContent = S.fmtClock(total);
   const cur = a.current != null ? a.segments[a.current] : null;
   const e2 = $('#pr-clock'); if (e2 && cur) e2.textContent = S.fmtClock((now() - cur.start) / 1000);
+  const e3 = $('#rb-time'); if (e3) e3.textContent = S.fmtClock(cur ? (now() - cur.start) / 1000 : total);
 }
 setInterval(tick, 1000);
 
@@ -485,6 +512,76 @@ function viewWeek() {
     }
   }
 
+  const tabs = {
+    pla: ['Pla', 'Què vols aconseguir aquesta setmana.'],
+    temps: ['Temps', 'Què has estudiat i quant.'],
+    revisio: ['Revisió', 'Com ha anat i què ve ara.'],
+  };
+  const body = {
+    pla: () => `
+  <section class="card">
+    <div class="sec-h"><h2>Objectius</h2>${goals.length ? `<span class="muted small">${goals.filter((g, i) => prog[i] >= 100).length} de ${goals.length} assolits</span>` : ''}</div>
+    ${goals.length ? '' : `<p class="muted small intro">Fixa'n pocs i concrets. Si hi poses un temps, el percentatge es calcula sol amb el que registres.</p>`}
+    ${st().blocks.map((b) => {
+      const gs = goals.map((g, i) => [g, prog[i]]).filter(([g]) => g.blockId === b.id);
+      const pb = perBlock.find((x) => x.block.id === b.id);
+      return `<div class="goal-block" style="--c:${b.color}">
+        <div class="gb-h"><span class="dot"></span><h3>${esc(b.name)}</h3>${pb.n ? `<b class="gb-pct">${pb.pct} %</b>` : ''}<button class="icon-btn sm" data-act="add-goal" data-block="${b.id}" data-week="${key}" aria-label="Afegeix objectiu">${icon('plus', 18)}</button></div>
+        ${gs.map(([g, p]) => goalRow(g, p, key, period)).join('') || `<button class="empty-goal" data-act="add-goal" data-block="${b.id}" data-week="${key}">+ Afegeix un objectiu ${/^h?[aeiouàèéíòóú]/i.test(b.name) ? "d'" : 'de '}${esc(b.name.toLowerCase())}</button>`}
+      </div>`;
+    }).join('')}
+    ${ui.weekOffset >= 0 && prevPendingCount(period) ? `<button class="btn-small" data-act="carry" data-week="${key}">${icon('right', 16)} Porta ${prevPendingCount(period)} objectius pendents de la setmana anterior</button>` : ''}
+  </section>
+
+  <section class="card">
+    <div class="sec-h"><h2>Classes</h2><button class="icon-btn sm" data-act="add-lesson" data-week="${key}" aria-label="Afegeix classe">${icon('plus', 18)}</button></div>
+    ${(wd.lessons || []).map((l, i) => lessonCard(l, i, key)).join('') || `<p class="muted small">Anota què heu treballat a classe i les tasques que et queden. Cada tasca es pot convertir en un objectiu de la setmana.</p>`}
+  </section>
+`,
+    temps: () => `
+  <section class="card">
+    <div class="hero-row">
+      <div><p class="label">Total de la setmana</p><p class="hero-num">${heroDur(total)}</p>
+      ${planned ? `<p class="muted small">Planificat: ${S.fmtDur(planned * 60)} · Real: ${S.fmtDur(total)}</p>` : ''}</div>
+      ${overall != null ? `<div class="ring-lab">${ring(overall, { size: 76, color: 'var(--accent)' })}<span>objectius</span></div>` : ''}
+    </div>
+    ${stackedBars(columns, { target })}
+    <div class="legend">${st().blocks.map((b) => `<span><i style="background:${b.color}"></i>${esc(b.name)}</span>`).join('')}${target ? '<span><i class="tline"></i>Objectiu diari</span>' : ''}</div>
+  </section>
+
+  <section class="card">
+    <h2>Distribució del temps</h2>
+    ${distribution(parts, total)}
+    ${balanceNote(parts, total)}
+  </section>
+
+  ${series.length ? `<section class="card">
+    <h2>Progrés dia a dia</h2>
+    ${progressLine(series, { labels: dayLabels })}
+    <div class="legend">${series.map((s) => `<span><i style="background:${s.color}"></i>${esc(s.label)}</span>`).join('')}</div>
+  </section>` : ''}
+
+  ${itemRows.length ? `<section class="card">
+    <h2>Detall per dies</h2>
+    <div class="grid-wrap"><table class="day-grid" style="min-width:${100 + period.days.length * 21}px">
+      <thead><tr><th></th>${dayLabels.map((d, i) => `<th class="${i === todayIdx ? 'hl' : ''}">${d}</th>`).join('')}<th>Total</th></tr></thead>
+      <tbody>${itemRows.map((r) => `<tr style="--c:${r.b.color}"><td class="gn"><span class="dot"></span>${esc(r.name)}</td>${r.cells.map((c) => `<td>${c >= 60 ? Math.round(c / 60) : ''}</td>`).join('')}<td class="gt">${S.fmtDur(r.tot, { short: true }).replace(' min', '')}</td></tr>`).join('')}</tbody>
+    </table></div>
+    <p class="muted small">Minuts per dia. El total, en hores i minuts.</p>
+  </section>` : ''}
+`,
+    revisio: () => `
+  <section class="card">
+    <h2>Revisió de la setmana</h2>
+    <label class="fld"><span>Com ha anat? Què ha funcionat i què no?</span>
+      <textarea data-bind="reflection" data-week="${key}" rows="4" placeholder="Una reflexió breu, sincera i concreta.">${esc(wd.reflection)}</textarea></label>
+    <label class="fld"><span>Prioritats per a la setmana següent</span>
+      <textarea data-bind="next" data-week="${key}" rows="3" placeholder="Què vols posar al davant?">${esc(wd.next)}</textarea></label>
+    <button class="btn-small" data-act="share-week" data-week="${key}">${icon('share', 16)} Comparteix la setmana</button>
+  </section>
+`,
+  };
+
   return `
   <header class="page-h">
     <div class="week-nav">
@@ -494,64 +591,9 @@ function viewWeek() {
     </div>
   </header>
 
-  <section class="card">
-    <div class="hero-row">
-      <div><p class="label">Total de la setmana</p><p class="hero-num">${heroDur(total)}</p>
-      ${planned ? `<p class="muted small">Planificat: ${S.fmtDur(planned * 60)} · Real: ${S.fmtDur(total)}</p>` : ''}</div>
-      ${overall != null ? `<div class="ring-lab">${ring(overall, { size: 76, color: 'var(--accent)' })}<span>objectius</span></div>` : ''}
-    </div>
-    ${stackedBars(columns, { target })}
-    <div class="legend">${st().blocks.map((b) => `<span><i style="background:${b.color}"></i>${esc(b.name)}</span>`).join('')}${target ? '<span><i class="tline"></i>Objectiu diari</span>' : ''}</div>
-    <button class="btn-small" data-act="share-week" data-week="${key}">${icon('share', 16)} Comparteix la setmana</button>
-  </section>
-
-  <section class="card">
-    <h2>Distribució del temps</h2>
-    ${distribution(parts, total)}
-    ${balanceNote(parts, total)}
-  </section>
-
-  <section class="card">
-    <div class="sec-h"><h2>Objectius</h2>${goals.length ? `<span class="muted small">${goals.filter((g, i) => prog[i] >= 100).length} de ${goals.length} assolits</span>` : ''}</div>
-    <p class="muted small intro">Fixa'n pocs i concrets. Si hi poses un temps, el percentatge es calcula sol amb el que registres.</p>
-    ${st().blocks.map((b) => {
-      const gs = goals.map((g, i) => [g, prog[i]]).filter(([g]) => g.blockId === b.id);
-      const pb = perBlock.find((x) => x.block.id === b.id);
-      return `<div class="goal-block" style="--c:${b.color}">
-        <div class="gb-h"><span class="dot"></span><h3>${esc(b.name)}</h3>${pb.n ? `<b class="gb-pct">${pb.pct} %</b>` : ''}<button class="icon-btn sm" data-act="add-goal" data-block="${b.id}" data-week="${key}" aria-label="Afegeix objectiu">${icon('plus', 18)}</button></div>
-        ${gs.map(([g, p]) => goalRow(g, p, key, period)).join('') || `<button class="empty-goal" data-act="add-goal" data-block="${b.id}" data-week="${key}">+ Afegeix un objectiu de ${esc(b.name.toLowerCase())}</button>`}
-      </div>`;
-    }).join('')}
-    ${ui.weekOffset >= 0 && prevPendingCount(period) ? `<button class="btn-small" data-act="carry" data-week="${key}">${icon('right', 16)} Porta ${prevPendingCount(period)} objectius pendents de la setmana anterior</button>` : ''}
-  </section>
-
-  ${series.length ? `<section class="card">
-    <h2>Progrés dia a dia</h2>
-    ${progressLine(series, { labels: dayLabels })}
-    <div class="legend">${series.map((s) => `<span><i style="background:${s.color}"></i>${esc(s.label)}</span>`).join('')}</div>
-  </section>` : ''}
-
-  <section class="card">
-    <div class="sec-h"><h2>Classes</h2><button class="icon-btn sm" data-act="add-lesson" data-week="${key}" aria-label="Afegeix classe">${icon('plus', 18)}</button></div>
-    ${(wd.lessons || []).map((l, i) => lessonCard(l, i, key)).join('') || `<p class="muted small">Anota què heu treballat a classe i les tasques que et queden. Cada tasca es pot convertir en un objectiu de la setmana.</p>`}
-  </section>
-
-  ${itemRows.length ? `<section class="card">
-    <h2>Detall per dies</h2>
-    <div class="grid-wrap"><table class="day-grid">
-      <thead><tr><th></th>${dayLabels.map((d, i) => `<th class="${i === todayIdx ? 'hl' : ''}">${d}</th>`).join('')}<th>Total</th></tr></thead>
-      <tbody>${itemRows.map((r) => `<tr style="--c:${r.b.color}"><td class="gn"><span class="dot"></span>${esc(r.name)}</td>${r.cells.map((c) => `<td>${c >= 60 ? Math.round(c / 60) : ''}</td>`).join('')}<td class="gt">${S.fmtDur(r.tot, { short: true })}</td></tr>`).join('')}</tbody>
-    </table></div>
-    <p class="muted small">Minuts per dia.</p>
-  </section>` : ''}
-
-  <section class="card">
-    <h2>Revisió de la setmana</h2>
-    <label class="fld"><span>Com ha anat? Què ha funcionat i què no?</span>
-      <textarea data-bind="reflection" data-week="${key}" rows="4" placeholder="Una reflexió breu, sincera i concreta.">${esc(wd.reflection)}</textarea></label>
-    <label class="fld"><span>Prioritats per a la setmana següent</span>
-      <textarea data-bind="next" data-week="${key}" rows="3" placeholder="Què vols posar al davant?">${esc(wd.next)}</textarea></label>
-  </section>
+  <div class="seg" role="tablist">${Object.entries(tabs).map(([k, [n]]) => `<button role="tab" aria-selected="${k === ui.weekTab}" class="${k === ui.weekTab ? 'on' : ''}" data-act="week-tab" data-k="${k}">${n}</button>`).join('')}</div>
+  <p class="seg-d">${tabs[ui.weekTab][1]}</p>
+  ${body[ui.weekTab]()}
   `;
 }
 
@@ -629,8 +671,8 @@ function viewCourse() {
     const by = S.totalsBy(ss, (g) => g.blockId);
     const tot = [...by.values()].reduce((a, b) => a + b, 0);
     return {
-      label: weeks.length > 12 ? (i % 4 === 0 ? `${m.getDate()} ${S.MONTHS_SHORT[m.getMonth()]}` : '') : `${m.getDate()}/${m.getMonth() + 1}`,
-      total: tot / 60, tip: `Setmana del ${m.getDate()} ${S.deMonth(m.getMonth())}: ${S.fmtDur(tot)}`,
+      label: weeks.length > 12 ? ((weeks.length - 1 - i) % 4 === 0 ? `${m.getDate()} ${S.MONTHS_SHORT[m.getMonth()]}` : '') : `${m.getDate()}/${m.getMonth() + 1}`,
+      highlight: i === weeks.length - 1, total: tot / 60, tip: `Setmana del ${m.getDate()} ${S.deMonth(m.getMonth())}: ${S.fmtDur(tot)}`,
       segments: st().blocks.map((b) => ({ color: b.color, value: (by.get(b.id) || 0) / 60, tip: `${m.getDate()}/${m.getMonth() + 1} · ${b.name}: ${S.fmtDur(by.get(b.id) || 0)}` })),
     };
   });
@@ -652,7 +694,8 @@ function viewCourse() {
   const withGoals = goalHist.filter((v) => v != null);
 
   const events = [...st().events].sort((a, b) => a.date.localeCompare(b.date));
-  const minW = Math.max(340, weeks.length * 22);
+  const wide = weeks.length > 14; // curs llarg: el gràfic es desplaça, amb l'escala a la dreta
+  const chartW = wide ? weeks.length * 23 + 34 : 340;
 
   return `
   <header class="page-h"><p class="eyebrow">${esc(P().courseLabel || 'Curs')}${end ? ` · fins al ${end.getDate()} ${S.deMonth(end.getMonth())}` : ''}</p><h1>El curs</h1></header>
@@ -666,7 +709,7 @@ function viewCourse() {
 
   <section class="card">
     <h2>Evolució setmanal</h2>
-    <div class="h-scroll"><div style="min-width:${minW}px">${stackedBars(columns, { height: 200 })}</div></div>
+    <div class="h-scroll" id="course-chart"><div${wide ? ` style="width:${chartW}px"` : ''}>${stackedBars(columns, { height: 200, width: chartW, axisRight: wide })}</div></div>
     <div class="legend">${st().blocks.map((b) => `<span><i style="background:${b.color}"></i>${esc(b.name)}</span>`).join('')}</div>
   </section>
 
@@ -725,73 +768,95 @@ function upcomingEvent() {
 }
 
 // ---- AJUSTOS
-function viewSettings() {
-  const p = P();
-  const wakeBad = ui.vocabReady ? unknownWords(p.assistantName) : [];
-  return `
-  <header class="page-h"><p class="eyebrow">Configuració</p><h1>Ajustos</h1></header>
+const SET_PAGES = {
+  blocs: 'Blocs i apartats', veu: 'Ordres de veu', curs: 'Curs i dia de classe', focus: 'Mode concentració', copia: 'Còpia de seguretat',
+  sugg: 'Suggeriments', sobre: "Sobre l'app i privacitat",
+};
+const SET_MAIN = ['blocs', 'veu', 'curs', 'focus', 'copia'];
 
+function viewSettings() {
+  const row = (k) => `<button class="nav-row" data-act="set-page" data-k="${k}"><span>${SET_PAGES[k]}</span>${icon('right', 18)}</button>`;
+  if (!ui.setPage) {
+    return `
+  <header class="page-h"><h1>Ajustos</h1></header>
+  <nav class="card nav-list">${SET_MAIN.map(row).join('')}</nav>
+  <nav class="nav-more">${row('sugg')}${row('sobre')}</nav>`;
+  }
+  return `
+  <header class="page-h sub-h"><button class="back" data-act="set-back">${icon('left', 20)}<span>Ajustos</span></button><h1>${SET_PAGES[ui.setPage]}</h1></header>
+  ${settingsPage[ui.setPage]()}`;
+}
+
+const badVoice = (v) => (ui.vocabReady && v ? unknownWords(v) : []);
+
+const settingsPage = {
+  // Només els noms: el nom, la paraula de veu i l'arxiu surten en tocar cada apartat
+  blocs: () => `
+  <p class="muted small intro-p">Toca un bloc o un apartat per canviar-ne el nom o la paraula de veu.</p>
+  ${st().blocks.map((b) => {
+    const row = (it) => `<button class="nav-row it ${it.archived ? 'arch' : ''}" data-act="edit-item" data-id="${it.id}"><span>${esc(it.name)}${it.archived ? '<small>Arxivat</small>' : badVoice(it.voice).length ? '<small class="bad">Cal canviar la paraula de veu</small>' : ''}</span>${icon('right', 16)}</button>`;
+    return `<section class="card nav-list" style="--c:${b.color}">
+    <button class="nav-row blk" data-act="edit-block" data-id="${b.id}"><span class="dot"></span><span>${esc(b.name)}</span>${icon('right', 16)}</button>
+    ${b.items.filter((i) => !i.archived).map(row).join('')}${b.items.filter((i) => i.archived).map(row).join('')}
+    <button class="nav-row add" data-act="quick-item" data-block="${b.id}">${icon('plus', 16)}<span>Afegeix un apartat</span></button>
+  </section>`;
+  }).join('')}`,
+
+  veu: () => {
+    const p = P();
+    const wakeBad = badVoice(p.assistantName);
+    return `
   <section class="card">
-    <h2>El teu assistent</h2>
+    <label class="switch"><input type="checkbox" data-prof="voiceEnabled" ${p.voiceEnabled ? 'checked' : ''}><span>Ordres de veu</span></label>
     <label class="fld"><span>Nom de l'assistent (la paraula que activa les ordres)</span>
       <input data-prof="assistantName" value="${esc(p.assistantName)}" autocomplete="off" autocapitalize="off"></label>
     ${wakeBad.length ? `<p class="warn-txt">El reconeixedor no coneix «${esc(wakeBad.join(' '))}». Tria un nom comú en català (Pep, Pau, Jana, Lluna, Bruno…).</p>` : ''}
     <p class="muted small">Un nom de dues o tres síl·labes (Pepet, Batuta, Mariona, Amadeu…) es confon molt menys amb la música que un de curt com «Pep». També pots fer servir dues paraules (p. ex. «hola pep»). Exemple: «${esc(Wake())} escales», «${esc(Wake())} pausa», «${esc(Wake())} continua», «${esc(Wake())} fi».</p>
-    <label class="switch"><input type="checkbox" data-prof="voiceEnabled" ${p.voiceEnabled ? 'checked' : ''}><span>Ordres de veu</span></label>
-    <p class="muted small">El reconeixement funciona dins el dispositiu, sense connexió i sense enviar l'àudio enlloc. El primer cop cal baixar el model de català (uns 43 MB, millor amb wifi). Durant la sessió la pantalla es mantindrà encesa.</p>
+    <p class="muted small">El reconeixement funciona dins el dispositiu, sense connexió i sense enviar l'àudio enlloc. ${isNative ? '' : 'El primer cop cal baixar el model de català (uns 43 MB, millor amb wifi). '}Durant la sessió la pantalla es mantindrà encesa.</p>
     <label class="switch"><input type="checkbox" data-prof="requireWake" ${p.requireWake ? 'checked' : ''}><span>Exigir el nom abans de cada ordre</span></label>
     <label class="fld"><span>Sensibilitat</span><select data-prof="voiceSensitivity">
       <option value="relaxed" ${p.voiceSensitivity === 'relaxed' ? 'selected' : ''}>Permissiva: entén més fàcilment, però s'equivoca més</option>
       <option value="normal" ${p.voiceSensitivity === 'normal' ? 'selected' : ''}>Normal</option>
       <option value="strict" ${p.voiceSensitivity === 'strict' ? 'selected' : ''}>Estricta: només ordres molt clares</option></select></label>
-    <p class="muted small">Si mentre toques canvia de tasca sol, puja la sensibilitat a «Estricta» o tria un nom més llarg. Els canvis per veu sempre es poden desfer durant uns segons, i la sessió només s'acaba si ho confirmes.</p>
+    <p class="muted small">Si mentre toques canvia d'apartat sol, tria «Estricta» o un nom més llarg. Els canvis per veu sempre es poden desfer durant uns segons, i la sessió només s'acaba si ho confirmes.</p>
     <label class="switch"><input type="checkbox" data-prof="feedbackSound" ${p.feedbackSound ? 'checked' : ''}><span>So de confirmació</span></label>
     ${p.voiceEnabled ? `<button class="btn-small" data-act="voice-test">${icon('mic', 16)} ${ui.voiceTest && voice.listening ? 'Atura la prova' : 'Prova la veu'}</button><div id="voice-pill" class="vp-settings"></div>` : ''}
     ${voice.log.length ? `<details class="vlog"><summary>Darreres ordres detectades (${voice.log.length})</summary><ul>${voice.log.map((l) => `<li class="${l.accepted ? '' : 'rej'}"><span>${new Date(l.t).toLocaleTimeString('ca', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</span> «${esc(l.text)}» <em>${l.accepted ? 'acceptada' : 'ignorada: ' + esc(l.why)}${l.gap != null ? ` · pausa ${String(l.gap).replace('.', ',')} s` : ''}</em></li>`).join('')}</ul></details>` : ''}
-  </section>
+  </section>`;
+  },
 
+  curs: () => {
+    const p = P();
+    return `
   <section class="card">
-    <h2>Blocs i elements</h2>
-    <p class="muted small intro">Defineix què treballes dins de cada bloc. La «paraula de veu» és el que diràs després del nom de l'assistent.</p>
-    ${st().blocks.map((b) => `
-      <div class="set-block" style="--c:${b.color}">
-        <div class="sb-h"><span class="dot"></span><input class="inline-in" data-block-name="${b.id}" value="${esc(b.name)}" aria-label="Nom del bloc">
-          <span class="vw" title="Paraula de veu del bloc">${icon('mic', 14)}<input class="inline-in sm" data-block-voice="${b.id}" value="${esc(b.voice || '')}" aria-label="Paraula de veu"></span></div>
-        ${b.items.map((it) => {
-          const bad = ui.vocabReady && it.voice ? unknownWords(it.voice) : [];
-          return `<div class="set-item ${it.archived ? 'arch' : ''}">
-            <input class="inline-in" data-item-name="${it.id}" value="${esc(it.name)}" aria-label="Nom">
-            <span class="vw ${bad.length ? 'bad' : ''}" title="${bad.length ? 'Paraula desconeguda: ' + esc(bad.join(', ')) : 'Paraula de veu'}">${icon('mic', 14)}<input class="inline-in sm" data-item-voice="${it.id}" value="${esc(it.voice || '')}" placeholder="—"></span>
-            <button class="icon-btn sm" data-act="arch-item" data-id="${it.id}" title="${it.archived ? 'Recupera' : 'Arxiva'}">${it.archived ? icon('upload', 16) : icon('trash', 16)}</button>
-          </div>${bad.length ? `<p class="warn-txt">No es reconeixerà «${esc(bad.join(' '))}». Prova una paraula més comuna (p. ex. el compositor o un número: «obra u»).</p>` : ''}`;
-        }).join('')}
-        <button class="btn-tiny" data-act="add-item" data-block="${b.id}">+ Afegeix a ${esc(b.name.toLowerCase())}</button>
-      </div>`).join('')}
-  </section>
-
-  <section class="card">
-    <h2>Perfil i curs</h2>
-    <label class="fld"><span>Nom</span><input data-prof="student" value="${esc(p.student)}"></label>
-    <div class="two"><label class="fld"><span>Instrument</span><input data-prof="instrument" value="${esc(p.instrument)}"></label>
-    <label class="fld"><span>Professor/a</span><input data-prof="teacher" value="${esc(p.teacher)}"></label></div>
-    <label class="fld"><span>Centre</span><input data-prof="school" value="${esc(p.school)}"></label>
+    <h2>Curs</h2>
     <label class="fld"><span>Curs acadèmic</span><input data-prof="courseLabel" value="${esc(p.courseLabel)}" placeholder="p. ex. 2026-2027 · 2n curs"></label>
-    <div class="two"><label class="fld"><span>Inici del curs</span><input type="date" data-prof="courseStart" value="${esc(p.courseStart)}"></label>
-    <label class="fld"><span>Final del curs</span><input type="date" data-prof="courseEnd" value="${esc(p.courseEnd)}"></label></div>
+    <label class="fld"><span>Inici del curs</span><input type="date" data-prof="courseStart" value="${esc(p.courseStart)}"></label>
+    <label class="fld"><span>Final del curs</span><input type="date" data-prof="courseEnd" value="${esc(p.courseEnd)}"></label>
     <label class="fld"><span>Dia de classe (la setmana comença aquest dia)</span><select data-prof="weekStartDay">
       ${S.DAYS.map((d, i) => `<option value="${i}" ${(p.weekStartDay || 0) === i ? 'selected' : ''}>${d}</option>`).join('')}</select></label>
     <p class="muted small">Si una setmana la classe canvia de dia, ho pots ajustar només per a aquella setmana des de la pestanya Setmana.</p>
     <label class="fld"><span>Objectiu diari orientatiu (minuts, opcional)</span><input type="number" inputmode="numeric" min="0" step="15" data-prof="dailyTargetMin" value="${p.dailyTargetMin || ''}" placeholder="—"></label>
     <p class="muted small">L'objectiu diari és una referència per organitzar-te, no una competició. La qualitat de l'estudi compta més que les hores.</p>
   </section>
-
   <section class="card">
-    <h2>Mode concentració</h2>
+    <h2>Perfil</h2>
+    <label class="fld"><span>Nom</span><input data-prof="student" value="${esc(p.student)}"></label>
+    <div class="two"><label class="fld"><span>Instrument</span><input data-prof="instrument" value="${esc(p.instrument)}"></label>
+    <label class="fld"><span>Professor/a</span><input data-prof="teacher" value="${esc(p.teacher)}"></label></div>
+    <label class="fld"><span>Centre</span><input data-prof="school" value="${esc(p.school)}"></label>
+  </section>`;
+  },
+
+  focus: () => `
+  <section class="card">
     ${focusHelp()}
-  </section>
+  </section>`,
 
+  copia: () => {
+    const p = P();
+    return `
   <section class="card">
-    <h2>Còpia de seguretat</h2>
     <p class="muted small">Les dades només es guarden en aquest dispositiu. Fes-ne còpia sovint i guarda-la al núvol o envia-te-la per correu. També serveix per passar les dades a un altre dispositiu.</p>
     <p class="small">Darrera còpia: <b>${p.lastBackup ? new Date(p.lastBackup).toLocaleDateString('ca') : 'mai'}</b></p>
     <div class="cta-row">
@@ -799,21 +864,43 @@ function viewSettings() {
       <label class="btn-small file">${icon('upload', 16)} Recupera<input type="file" accept="application/json,.json" data-act="import" hidden></label>
     </div>
   </section>
+    <button class="link-btn danger" data-act="wipe">Esborra totes les dades</button>
+`;
+  },
 
-  <section class="card about">
-    <div class="brand">${logoMark()}<h2 style="margin:0">Sobre l'Assistent d'estudi</h2></div>
-    <p class="small">Eina gratuïta per planificar i registrar l'estudi instrumental. Sense anuncis i sense comptes.</p>
-    <p class="small"><b>Privacitat:</b> l'app no recull ni envia cap dada teva. Les sessions, els objectius i els ajustos es guarden només en aquest dispositiu, i el reconeixement de veu també funciona dins el dispositiu: l'àudio no surt del mòbil. Només tu pots fer-ne còpia o esborrar-les.</p>
-    <p class="small">Desenvolupada per <b>Jordi Gallén</b>. Per a suggeriments, errors o qualsevol consulta:</p>
+  sugg: () => `
+  <section class="card">
+    <p class="small">Per a suggeriments, errors o qualsevol consulta:</p>
     <ul class="contact small">
       <li><a href="mailto:jordigallensimo@gmail.com?subject=Assistent%20d'estudi">jordigallensimo@gmail.com</a></li>
       <li><a href="https://www.instagram.com/jordigallensimo/" target="_blank" rel="noopener">Instagram @jordigallensimo</a></li>
     </ul>
+  </section>`,
+
+  sobre: () => `
+  <section class="card about">
+    <div class="brand">${logoMark()}<span>Assistent d'estudi · versió ${APP_VERSION}</span></div>
+    <p class="small">Eina gratuïta per planificar i registrar l'estudi instrumental. Sense anuncis i sense comptes.</p>
+    <p class="small"><b>Privacitat:</b> l'app no recull ni envia cap dada teva. Les sessions, els objectius i els ajustos es guarden només en aquest dispositiu, i el reconeixement de veu també funciona dins el dispositiu: l'àudio no surt del mòbil. Només tu pots fer-ne còpia o esborrar-les.</p>
+    <p class="small">Desenvolupada per <b>Jordi Gallén</b>.</p>
     <p class="small muted">Reconeixement de veu: Vosk (model català, llicència Apache 2.0).</p>
-    <button class="link-btn danger" data-act="wipe">Esborra totes les dades</button>
-  </section>
-  `;
+  </section>`,
+};
+
+function openSetPage(k) {
+  ui.setPage = k;
+  history.pushState({ set: k }, ''); // el botó «enrere» del mòbil torna a la llista
+  window.scrollTo(0, 0); render();
 }
+function leaveSetPage() {
+  if (ui.voiceTest) { ui.voiceTest = false; if (!st().active) voice.stop(); }
+  ui.setPage = null;
+}
+window.addEventListener('popstate', () => {
+  if (!ui.setPage) return;
+  if (!sheet.hidden) { history.pushState({ set: ui.setPage }, ''); dismissSheet(); return; }
+  leaveSetPage(); window.scrollTo(0, 0); render();
+});
 
 function focusHelp() {
   const sc = P().focusShortcut || '';
@@ -827,18 +914,19 @@ function focusHelp() {
     <label class="fld"><span>Nom de la drecera</span><input data-prof="focusShortcut" value="${esc(sc)}" placeholder="Estudi"></label>
     <p class="muted small">Amb el nom posat, el botó «Mode concentració» executarà la drecera. iOS et demanarà confirmació la primera vegada.</p>`;
   }
-  return `<p class="small">Una web no pot canviar els ajustos del mòbil per si sola. El botó «Mode concentració» manté la pantalla encesa, amaga la resta d'aplicacions${isAndroid ? ' (pantalla completa)' : ''} i et recorda activar <b>No molestis</b>:</p>
+  return `<p class="small">${isNative ? "L'app" : 'Una web'} no pot canviar els ajustos del mòbil per si sola. El botó «Mode concentració» manté la pantalla encesa, amaga la resta d'aplicacions${isAndroid ? ' (pantalla completa)' : ''} i et recorda activar <b>No molestis</b>:</p>
   <ol class="small steps">
     <li>Llisca dues vegades cap avall des de dalt de la pantalla.</li>
     <li>Toca <b>No molestis</b>. Si no hi és, toca el llapis i afegeix-lo al tauler.</li>
     <li>Recomanat: a Ajustos → Notificacions → No molestis, deixa passar només les trucades dels contactes favorits.</li>
-  </ol>
-  <p class="muted small">Una versió instal·lada des de Google Play podria activar-lo directament. És una opció per a més endavant.</p>`;
+  </ol>`;
 }
 
 // ---------------------------------------------------------------- fulls (modals)
 const sheet = $('#sheet');
-function openSheet(html, onMount) {
+let sheetDirty = false; // hi ha canvis escrits i encara no desats
+function openSheet(html, onMount, { guard = true } = {}) {
+  sheetDirty = false; sheet.dataset.guard = guard ? '1' : '';
   sheet.innerHTML = `<div class="sh-backdrop" data-close></div><div class="sh-panel" role="dialog" aria-modal="true"><div class="sh-grip"></div>${html}</div>`;
   sheet.hidden = false;
   requestAnimationFrame(() => sheet.classList.add('open'));
@@ -848,11 +936,34 @@ function closeSheet() {
   sheet.classList.remove('open');
   setTimeout(() => { sheet.hidden = true; sheet.innerHTML = ''; }, 200);
 }
-sheet.addEventListener('click', (e) => {
-  if (e.target.matches('[data-close]') || e.target.closest('[data-close-btn]')) {
-    closeSheet();
-    if (st().active && st().active.finishedAt) { reopenSession(); render(); }
+const markDirty = () => { sheetDirty = true; };
+sheet.addEventListener('input', markDirty);
+sheet.addEventListener('change', markDirty);
+
+// Tocar fora del full: si hi ha canvis sense desar, primer es pregunta
+function dismissSheet() {
+  if (sheet.hidden) return;
+  const a = st().active;
+  if (a && a.finishedAt) {
+    // Final de sessió: es torna a la sessió i es conserva el que ja s'havia marcat
+    if (sheet.keepDraft) sheet.keepDraft();
+    closeSheet(); reopenSession(); render(); return;
   }
+  const save = sheet.querySelector('.sh-actions .btn-primary');
+  if (!sheetDirty || !sheet.dataset.guard || !save) { closeSheet(); return; }
+  if (sheet.querySelector('.sh-warn')) return;
+  const w = document.createElement('div');
+  w.className = 'sh-warn';
+  w.innerHTML = '<p>Tens canvis sense desar.</p><button type="button" class="btn-ghost">Descarta</button><button type="button" class="btn-primary">Desa</button>';
+  const [no, yes] = w.querySelectorAll('button');
+  no.onclick = () => closeSheet();
+  yes.onclick = () => { w.remove(); save.click(); };
+  sheet.querySelector('.sh-panel').appendChild(w);
+}
+sheet.addEventListener('click', (e) => {
+  if (e.target.closest('[data-min]')) markDirty();
+  if (e.target.matches('[data-close]')) dismissSheet();
+  else if (e.target.closest('[data-close-btn]')) closeSheet();
 });
 
 function itemOptions(blockId, selected) {
@@ -891,7 +1002,8 @@ function openFinishSheet(existing) {
     </div>
     ${existing ? `<details class="seg-edit"><summary>Corregeix els temps</summary>${sess.segments.map((g, i) => `<div class="seg-line"><span>${esc(S.labelOf(g))}</span><input type="number" min="0" inputmode="numeric" data-seg="${i}" value="${Math.round(S.secs(g) / 60)}"> min</div>`).join('')}</details>` : ''}
   `, (el) => {
-    el.addEventListener('click', (e) => {
+    el.querySelector('.sh-panel').addEventListener('click', (e) => {
+      if (e.target.closest('[data-wb], [data-zone]')) markDirty();
       const o = e.target.closest('[data-wb]');
       if (o) {
         const k = o.dataset.wb, v = +o.dataset.v;
@@ -903,6 +1015,7 @@ function openFinishSheet(existing) {
       if (z) { const n = z.dataset.zone; wb.zones = wb.zones.includes(n) ? wb.zones.filter((x) => x !== n) : [...wb.zones, n]; z.classList.toggle('on'); }
     });
     const note = () => el.querySelector('#f-note').value.trim();
+    el.keepDraft = existing ? null : () => S.update((s) => { if (s.active) { s.active.wellbeing = wb; s.active.note = note(); } });
     el.querySelector('#f-save').onclick = () => {
       if (existing) {
         S.update((s) => {
@@ -921,7 +1034,7 @@ function openFinishSheet(existing) {
       }
       closeSheet(); render();
     };
-    const back = el.querySelector('#f-back'); if (back) back.onclick = () => { closeSheet(); reopenSession(); resumeSeg(); render(); };
+    const back = el.querySelector('#f-back'); if (back) back.onclick = () => { el.keepDraft(); closeSheet(); reopenSession(); resumeSeg(); render(); };
     const dis = el.querySelector('#f-discard'); if (dis) dis.onclick = () => { discardSession(); closeSheet(); render(); };
     const del = el.querySelector('#f-del'); if (del) del.onclick = () => {
       if (!confirm('Vols esborrar aquesta sessió?')) return;
@@ -964,7 +1077,7 @@ function openShareSheet(mon) {
         try { await navigator.share({ files: [file] }); } catch (e) { /* cancel·lat */ }
       } else { el.querySelector('#sh-save').click(); toast('Imatge desada'); }
     };
-  });
+  }, { guard: false });
 }
 
 // Una setmana concreta pot començar un altre dia (la classe s'ha mogut). L'anterior s'allarga o s'escurça.
@@ -1022,7 +1135,7 @@ function openManualSheet() {
       return true;
     };
     el.querySelector('#m-save').onclick = () => { if (saveIt()) { closeSheet(); render(); } };
-    el.querySelector('#m-more').onclick = () => { if (saveIt()) render(); };
+    el.querySelector('#m-more').onclick = () => { if (saveIt()) { sheetDirty = false; render(); } };
   });
 }
 
@@ -1031,7 +1144,7 @@ function openGoalSheet(weekKey, blockId, goal) {
   openSheet(`
     <h2>${goal ? 'Objectiu' : 'Nou objectiu'}</h2>
     <label class="fld"><span>Bloc</span><select id="g-block">${blockOptions(g.blockId)}</select></label>
-    <label class="fld"><span>Element (opcional)</span><select id="g-item">${itemOptions(g.blockId, g.itemId)}</select></label>
+    <label class="fld"><span>Apartat (opcional)</span><select id="g-item">${itemOptions(g.blockId, g.itemId)}</select></label>
     <label class="fld"><span>Objectiu</span><textarea id="g-text" rows="2" placeholder="p. ex. Re major en tres octaves a ♩=80 amb afinació estable">${esc(g.text)}</textarea></label>
     <label class="fld"><span>Temps per a la setmana (opcional)</span>
       <div class="quick">${[30, 60, 90, 120, 180, 240].map((m) => `<button type="button" class="chip sm ${g.targetMin === m ? 'on' : ''}" data-min="${m}">${m >= 60 ? (m / 60).toString().replace('.', ',') + ' h' : m + ' min'}</button>`).join('')}</div>
@@ -1057,8 +1170,10 @@ function openGoalSheet(weekKey, blockId, goal) {
       closeSheet(); render();
     };
     const del = el.querySelector('#g-del'); if (del) del.onclick = () => {
-      S.update(() => { const w = S.weekData(weekKey); w.goals = w.goals.filter((x) => x.id !== goal.id); });
+      const i = S.weekData(weekKey).goals.findIndex((x) => x.id === goal.id);
+      S.update(() => { S.weekData(weekKey).goals.splice(i, 1); });
       closeSheet(); render();
+      undoToast('Objectiu esborrat', () => S.update(() => { S.weekData(weekKey).goals.splice(i, 0, goal); }));
     };
   });
 }
@@ -1092,7 +1207,7 @@ function openLessonSheet(weekKey, idx) {
       });
       closeSheet(); render();
     };
-    const del = el.querySelector('#l-del'); if (del) del.onclick = () => { S.update(() => { w.lessons.splice(idx, 1); }); closeSheet(); render(); };
+    const del = el.querySelector('#l-del'); if (del) del.onclick = () => { S.update(() => { S.weekData(weekKey).lessons.splice(idx, 1); }); closeSheet(); render(); undoToast('Classe esborrada', () => S.update(() => { S.weekData(weekKey).lessons.splice(idx, 0, l); })); };
   });
 }
 
@@ -1125,7 +1240,7 @@ function openEventSheet(ev) {
       S.update((s) => { if (ev) Object.assign(s.events.find((x) => x.id === ev.id), data); else s.events.push({ id: S.uid(), ...data }); });
       closeSheet(); render();
     };
-    const del = el.querySelector('#e-del'); if (del) del.onclick = () => { S.update((s) => { s.events = s.events.filter((x) => x.id !== ev.id); }); closeSheet(); render(); };
+    const del = el.querySelector('#e-del'); if (del) del.onclick = () => { S.update((s) => { s.events = s.events.filter((x) => x.id !== ev.id); }); closeSheet(); render(); undoToast('Data esborrada', () => S.update((s) => { s.events.push(ev); })); };
   });
 }
 
@@ -1145,10 +1260,62 @@ function openQuickItem(blockId) {
       S.update(() => { b.items.push({ id, name, voice: v }); });
       configureVoice();
       closeSheet();
-      if (st().active) switchTo(blockId, id);
+      if (st().active && ui.tab === 'avui') switchTo(blockId, id);
       render();
     };
   });
+}
+// Canviar un bloc o un apartat
+function openNameSheet({ title, name, voiceWord, extra = '', onSave, onMount }) {
+  openSheet(`
+    <h2>${title}</h2>
+    <label class="fld"><span>Nom</span><input id="n-name" value="${esc(name)}" autocomplete="off"></label>
+    <label class="fld"><span>Paraula de veu</span><input id="n-voice" value="${esc(voiceWord)}" autocapitalize="off" autocomplete="off"></label>
+    <p class="warn-txt" id="n-warn" hidden></p>
+    <p class="muted small">És el que diràs després de «${esc(Wake())}».</p>
+    <div class="sh-actions">${extra || '<button class="btn-ghost" data-close-btn>Cancel·la</button>'}<button class="btn-primary" id="n-save">Desa</button></div>`, (el) => {
+    const v = el.querySelector('#n-voice'), warn = el.querySelector('#n-warn');
+    const check = () => {
+      const bad = badVoice(normalize(v.value));
+      warn.hidden = !bad.length;
+      warn.textContent = bad.length ? `No es reconeixerà «${bad.join(' ')}». Prova una paraula més comuna, com el compositor o un número («obra u»).` : '';
+    };
+    v.addEventListener('input', check); check();
+    el.querySelector('#n-save').onclick = () => {
+      const n = el.querySelector('#n-name').value.trim();
+      if (!n) { toast('Escriu un nom'); return; }
+      S.update(() => onSave(n, normalize(v.value)));
+      configureVoice(); closeSheet(); render();
+    };
+    onMount && onMount(el);
+  });
+}
+function openBlockSheet(id) {
+  const b = S.findBlock(id);
+  openNameSheet({ title: 'Bloc', name: b.name, voiceWord: b.voice || '', onSave: (n, v) => { b.name = n; b.voice = v; } });
+}
+function openItemSheet(id) {
+  const { block, item } = S.findItem(id);
+  // Un apartat amb temps registrat s'arxiva (l'historial es conserva); si no s'ha fet servir mai, s'esborra
+  const used = allUses(id);
+  openNameSheet({
+    title: 'Apartat', name: item.name, voiceWord: item.voice || '',
+    extra: `<button class="btn-ghost ${used || item.archived ? '' : 'danger'}" id="n-arch">${item.archived ? 'Recupera' : used ? 'Arxiva' : 'Esborra'}</button>`,
+    onSave: (n, v) => { item.name = n; item.voice = v || defaultVoice(n); },
+    onMount: (el) => {
+      el.querySelector('#n-arch').onclick = () => {
+        const i = block.items.indexOf(item);
+        const was = !!item.archived;
+        const del = !used && !was;
+        S.update(() => { if (del) block.items.splice(i, 1); else item.archived = !was; });
+        configureVoice(); closeSheet(); render();
+        if (!was) undoToast(del ? 'Apartat esborrat' : 'Apartat arxivat', () => { S.update(() => { if (del) block.items.splice(i, 0, item); else item.archived = false; }); configureVoice(); });
+      };
+    },
+  });
+}
+function allUses(id) {
+  return S.allSegments().some((g) => g.itemId === id) || Object.values(st().weeks).some((w) => (w.goals || []).some((g) => g.itemId === id));
 }
 function defaultVoice(name) {
   const w = normalize(name).split(' ').filter((x) => x.length > 2);
@@ -1221,7 +1388,7 @@ document.addEventListener('click', async (e) => {
   const act = el.dataset.act;
   if (el.tagName === 'A') e.preventDefault();
   switch (act) {
-    case 'go': ui.tab = el.dataset.tab; window.scrollTo(0, 0); render(); break;
+    case 'go': ui.tab = el.dataset.tab; if (el.dataset.weekTab) { ui.weekTab = el.dataset.weekTab; ui.weekOffset = 0; } window.scrollTo(0, 0); render(); break;
     case 'start': startSession(); render(); break;
     case 'manual': openManualSheet(); break;
     case 'focus': focusMode(); break;
@@ -1239,6 +1406,11 @@ document.addEventListener('click', async (e) => {
     case 'banner-stop': ui.banner = null; finishSession(); render(); break;
     case 'voice-test': if (voice.listening) { voice.stop(); ui.voiceTest = false; render(); } else { ui.heard = ''; ui.voiceTest = true; startVoice().then(render); } break;
     case 'edit-session': { const s = st().sessions.find((x) => x.id === el.dataset.id); if (s) openFinishSheet(s); break; }
+    case 'week-tab': ui.weekTab = el.dataset.k; window.scrollTo(0, 0); render(); break;
+    case 'set-page': openSetPage(el.dataset.k); break;
+    case 'set-back': history.back(); break;
+    case 'edit-block': openBlockSheet(el.dataset.id); break;
+    case 'edit-item': openItemSheet(el.dataset.id); break;
     case 'week': ui.weekOffset += +el.dataset.d; render(); break;
     case 'add-goal': openGoalSheet(el.dataset.week, el.dataset.block); break;
     case 'edit-goal': { const g = S.weekData(el.dataset.week).goals.find((x) => x.id === el.dataset.id); openGoalSheet(el.dataset.week, g.blockId, g); break; }
@@ -1279,24 +1451,6 @@ document.addEventListener('click', async (e) => {
     }
     case 'add-event': openEventSheet(); break;
     case 'edit-event': openEventSheet(st().events.find((x) => x.id === el.dataset.id)); break;
-    case 'add-item': {
-      const b = S.findBlock(el.dataset.block);
-      S.update(() => b.items.push({ id: S.uid(), name: '', voice: '' }));
-      render();
-      const inputs = document.querySelectorAll(`[data-item-name]`); const last = [...inputs].filter((i) => !i.value).pop(); if (last) last.focus();
-      break;
-    }
-    case 'arch-item': {
-      S.update((s) => {
-        for (const b of s.blocks) {
-          const it = b.items.find((x) => x.id === el.dataset.id);
-          if (!it) continue;
-          const used = s.sessions.some((ss) => ss.segments.some((g) => g.itemId === it.id));
-          if (!used && !it.archived) b.items = b.items.filter((x) => x !== it); else it.archived = !it.archived;
-        }
-      });
-      configureVoice(); render(); break;
-    }
     case 'export': exportBackup(); break;
     case 'wipe':
       if (confirm('S\'esborraran totes les sessions, objectius i ajustos d\'aquest dispositiu. Segur?') && confirm('Últim avís: no es pot desfer. Has fet còpia de seguretat?')) { S.resetAll(); render(); }
@@ -1308,6 +1462,7 @@ document.addEventListener('click', async (e) => {
 document.querySelector('.tabbar').addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return;
   if (ui.voiceTest && b.dataset.tab !== 'ajustos') { ui.voiceTest = false; if (!st().active) voice.stop(); }
+  if (ui.setPage) { leaveSetPage(); history.back(); }
   ui.tab = b.dataset.tab; if (ui.tab === 'setmana' && b.classList.contains('on')) ui.weekOffset = 0;
   window.scrollTo(0, 0); render();
 });
@@ -1326,15 +1481,6 @@ document.addEventListener('change', (e) => {
     if (k === 'voiceEnabled' && !v) voice.stop();
     configureVoice(); render(); return;
   }
-  const upd = (fn) => { S.update(fn); configureVoice(); render(); };
-  if (t.dataset.blockName) return upd(() => { const b = S.findBlock(t.dataset.blockName); b.name = t.value.trim() || b.name; });
-  if (t.dataset.blockVoice) return upd(() => { S.findBlock(t.dataset.blockVoice).voice = normalize(t.value); });
-  if (t.dataset.itemName) return upd(() => {
-    const f = S.findItem(t.dataset.itemName); f.item.name = t.value.trim();
-    if (!f.item.voice && f.item.name) f.item.voice = defaultVoice(f.item.name);
-    if (!f.item.name) f.block.items = f.block.items.filter((x) => x !== f.item);
-  });
-  if (t.dataset.itemVoice) return upd(() => { S.findItem(t.dataset.itemVoice).item.voice = normalize(t.value); });
 });
 document.addEventListener('input', (e) => {
   const t = e.target;
