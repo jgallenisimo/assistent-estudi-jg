@@ -1,6 +1,6 @@
 // Assistent d'estudi · ordres de veu
 // Reconeixement local (Vosk, model català petit) que funciona dins el dispositiu i sense connexió.
-// Només s'escolten frases tancades («pep escales», «pep pausa»...), de manera que la música
+// Només s'escolten frases tancades («crono escales», «crono pausa»...), de manera que la música
 // i les converses es descarten com a so desconegut.
 
 // A l'app Android els fitxers .gz es descomprimirien en empaquetar-los; s'hi copien amb el nom acabat en .bin.
@@ -74,7 +74,7 @@ export class VoiceControl {
     this.onHeard = onHeard || (() => {});
     this.model = null; this.rec = null; this.ctx = null; this.stream = null; this.node = null;
     this.targets = []; // [{phrase, action}]
-    this.wake = 'pep'; this.requireWake = true; this.th = THRESHOLDS.normal;
+    this.wake = 'crono'; this.requireWake = true; this.th = THRESHOLDS.normal;
     this.log = [];
     this.listening = false;
     this.lastFire = { key: '', t: 0 };
@@ -92,7 +92,7 @@ export class VoiceControl {
 
   // targets: [{phrase:'escales', action:{type:'item', blockId, itemId}}]
   configure({ wake, requireWake, targets, sensitivity }) {
-    this.wake = normalize(wake) || 'pep';
+    this.wake = normalize(wake) || 'crono';
     this.th = THRESHOLDS[sensitivity] || THRESHOLDS.normal;
     this.requireWake = requireWake !== false;
     const cmd = [];
@@ -168,7 +168,7 @@ export class VoiceControl {
     if (!text) return;
     const words = (result.result || []).filter((w) => w.word !== '[unk]');
     this.onHeard(text, false);
-    // L'ordre és el que ve després de la darrera aparició del nom («… pep escales»). El nom pot tenir dues paraules.
+    // L'ordre és el que ve després de la darrera aparició del nom («… crono escales»). El nom pot tenir dues paraules.
     const toks = text.split(' ');
     const wt = this.wake.split(' ');
     let wi = -1;

@@ -19,7 +19,7 @@ function defaults() {
       courseLabel: '',
       courseStart: '',
       courseEnd: '',
-      assistantName: 'pep',
+      assistantName: 'crono',
       requireWake: true,
       voiceEnabled: false,
       feedbackSound: true,
