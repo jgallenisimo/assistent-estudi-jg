@@ -5,7 +5,7 @@ import { stackedBars, distribution, progressLine, ring, installTooltips } from '
 import { drawCard, weekFacts } from './share.js';
 import { VoiceControl, normalize, loadVocabulary, unknownWords } from './voice.js';
 
-const APP_VERSION = '1.1';
+const APP_VERSION = '1.1.1';
 const $ = (sel, el = document) => el.querySelector(sel);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const view = $('#view');
@@ -29,7 +29,7 @@ const ui = {
 const now = () => Date.now();
 const st = () => S.get();
 const P = () => st().profile;
-const wakeName = () => (P().assistantName || 'pep').trim();
+const wakeName = () => (P().assistantName || 'crono').trim();
 const Wake = () => { const w = wakeName(); return w.charAt(0).toUpperCase() + w.slice(1); };
 
 function toast(msg, kind = '') {
@@ -810,8 +810,8 @@ const settingsPage = {
     <label class="switch"><input type="checkbox" data-prof="voiceEnabled" ${p.voiceEnabled ? 'checked' : ''}><span>Ordres de veu</span></label>
     <label class="fld"><span>Nom de l'assistent (la paraula que activa les ordres)</span>
       <input data-prof="assistantName" value="${esc(p.assistantName)}" autocomplete="off" autocapitalize="off"></label>
-    ${wakeBad.length ? `<p class="warn-txt">El reconeixedor no coneix «${esc(wakeBad.join(' '))}». Tria un nom comú en català (Pep, Pau, Jana, Lluna, Bruno…).</p>` : ''}
-    <p class="muted small">Un nom de dues o tres síl·labes (Pepet, Batuta, Mariona, Amadeu…) es confon molt menys amb la música que un de curt com «Pep». També pots fer servir dues paraules (p. ex. «hola pep»). Exemple: «${esc(Wake())} escales», «${esc(Wake())} pausa», «${esc(Wake())} continua», «${esc(Wake())} fi».</p>
+    ${wakeBad.length ? `<p class="warn-txt">El reconeixedor no coneix «${esc(wakeBad.join(' '))}». Tria una paraula comuna en català (Crono, Batuta, Mariona, Lluna…).</p>` : ''}
+    <p class="muted small">Un nom de dues o tres síl·labes (Crono, Batuta, Mariona, Amadeu…) es confon molt menys amb la música que un de més curt. També pots fer servir dues paraules (p. ex. «hola crono»). Exemple: «${esc(Wake())} escales», «${esc(Wake())} pausa», «${esc(Wake())} continua», «${esc(Wake())} fi».</p>
     <p class="muted small">El reconeixement funciona dins el dispositiu, sense connexió i sense enviar l'àudio enlloc. ${isNative ? '' : 'El primer cop cal baixar el model de català (uns 43 MB, millor amb wifi). '}Durant la sessió la pantalla es mantindrà encesa.</p>
     <label class="switch"><input type="checkbox" data-prof="requireWake" ${p.requireWake ? 'checked' : ''}><span>Exigir el nom abans de cada ordre</span></label>
     <label class="fld"><span>Sensibilitat</span><select data-prof="voiceSensitivity">
@@ -1474,7 +1474,7 @@ document.addEventListener('change', (e) => {
   if (t.dataset.prof) {
     const k = t.dataset.prof;
     let v = t.type === 'checkbox' ? t.checked : t.type === 'number' ? (+t.value || 0) : t.value.trim();
-    if (k === 'assistantName') v = normalize(v).split(' ').slice(0, 2).join(' ') || 'pep';
+    if (k === 'assistantName') v = normalize(v).split(' ').slice(0, 2).join(' ') || 'crono';
     if (k === 'weekStartDay') { S.setWeekStartDay(+t.value); ui.weekOffset = 0; toast(`La setmana comença ${S.DAYS[+t.value].toLowerCase()}`); render(); return; }
     S.update((s) => { s.profile[k] = v; });
     if (k === 'voiceEnabled' && v) { ensureVocab(); }

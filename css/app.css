@@ -82,7 +82,7 @@ p { margin: 0; }
 .balance { margin-top: 12px; padding: 10px 12px; background: var(--surface-2); border-radius: 10px; font-size: 13.5px; color: var(--ink-2); }
 
 /* botons */
-.cta-stack { display: grid; gap: 10px; margin: 4px 0 18px; }
+.cta-stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin: 4px 0 18px; }
 .cta-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .btn-primary, .btn-ghost, .btn-focus, .btn-small {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px; border-radius: 14px; border: 1px solid transparent;
@@ -328,8 +328,9 @@ textarea { resize: vertical; line-height: 1.4; }
 .share-canvas { width: 100%; max-width: 360px; display: block; margin: 8px auto 16px; border-radius: 12px; border: 1px solid var(--line); aspect-ratio: 4 / 5; }
 .link-btn.sm { padding: 4px; font-size: 12.5px; }
 @media (prefers-color-scheme: dark) { .btn-primary.big .ic { color: #1E6F79; } }
-.cta-row.wide-l { grid-template-columns: 1.15fr 1fr; }
-.cta-row.wide-l > button { white-space: nowrap; font-size: 14px; padding: 12px 8px; gap: 6px; }
+/* Si no hi caben (lletra gran o pantalla estreta), els dos botons passen a dues files */
+.cta-row.wide-l { display: flex; flex-wrap: wrap; }
+.cta-row.wide-l > button { flex: 1 1 auto; white-space: nowrap; font-size: 14px; padding: 12px 8px; gap: 6px; }
 
 /* ---------- v1.1: pestanyes de Setmana, llista d'Ajustos, sessió en marxa ---------- */
 .seg { display: flex; background: var(--surface-2); border-radius: 14px; padding: 4px; margin-bottom: 8px; }
