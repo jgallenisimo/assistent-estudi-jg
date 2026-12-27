@@ -4,11 +4,11 @@
 // Purgatònic i Cap de secció són a la mateixa adreça i comparteixen l'espai de memòries cau amb l'Assistent:
 // el nom porta un prefix propi, i en actualitzar només s'esborren les d'aquesta app.
 const PREFIX = 'assistent-estudi-';
-const VERSION = PREFIX + 'v17-2026-12-27';
+const VERSION = PREFIX + 'v18-2026-12-27';
 const isOwn = (k) => k.startsWith(PREFIX) || /^v\d+-\d{4}-\d\d-\d\d$/.test(k); // fins a la v16, el nom no duia prefix
 const SHELL = [
   './', './index.html', './css/app.css', './manifest.webmanifest',
-  './js/app.js', './js/store.js', './js/charts.js', './js/voice.js', './js/icons.js', './js/share.js', './js/native.js',
+  './js/app.js', './js/store.js', './js/charts.js', './js/voice.js', './js/icons.js', './js/share.js', './js/native.js', './js/update.js',
   './fonts/serif.woff2', './fonts/serif-italic.woff2', './fonts/inter.woff2',
   './icons/icon-192.png', './icons/apple-touch-icon.png',
 ];

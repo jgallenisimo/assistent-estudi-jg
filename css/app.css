@@ -109,6 +109,8 @@ p { margin: 0; }
 .hint b { color: var(--ink-2); font-weight: 600; }
 .note-card { border-color: var(--warn); }
 .note-card p { font-size: 14px; }
+.update-card { border-color: var(--accent); }
+.update-card .btn-small { text-decoration: none; }
 
 /* anells */
 .ring-t { font-family: var(--serif); font-size: 20px; fill: var(--ink); }
