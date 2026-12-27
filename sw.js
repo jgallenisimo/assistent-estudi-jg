@@ -1,7 +1,11 @@
 // Assistent d'estudi · service worker
 // L'app funciona sense connexió. El model de veu (43 MB) no passa per aquesta memòria:
 // el motor de veu el desa ell mateix dins el dispositiu el primer cop.
-const VERSION = 'v16-2026-12-25';
+// Purgatònic i Cap de secció són a la mateixa adreça i comparteixen l'espai de memòries cau amb l'Assistent:
+// el nom porta un prefix propi, i en actualitzar només s'esborren les d'aquesta app.
+const PREFIX = 'assistent-estudi-';
+const VERSION = PREFIX + 'v17-2026-12-27';
+const isOwn = (k) => k.startsWith(PREFIX) || /^v\d+-\d{4}-\d\d-\d\d$/.test(k); // fins a la v16, el nom no duia prefix
 const SHELL = [
   './', './index.html', './css/app.css', './manifest.webmanifest',
   './js/app.js', './js/store.js', './js/charts.js', './js/voice.js', './js/icons.js', './js/share.js', './js/native.js',
@@ -14,7 +18,7 @@ self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', (e) => {
-  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== VERSION).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => isOwn(k) && k !== VERSION).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
