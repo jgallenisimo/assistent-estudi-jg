@@ -3,9 +3,10 @@ import { icon, logoMark } from './icons.js';
 import { isNative, nativeKeepAwake, nativeShareFile } from './native.js';
 import { stackedBars, distribution, progressLine, ring, installTooltips } from './charts.js';
 import { drawCard, weekFacts } from './share.js';
+import { checkUpdate, updateVersion, INSTALL_URL } from './update.js';
 import { VoiceControl, normalize, loadVocabulary, unknownWords } from './voice.js';
 
-const APP_VERSION = '1.1.1';
+const APP_VERSION = '1.2';
 const $ = (sel, el = document) => el.querySelector(sel);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const view = $('#view');
@@ -296,6 +297,7 @@ function weekSummary(offset = 0) {
 // ---- AVUI (sense sessió)
 function viewToday() {
   const today = new Date();
+  const newVersion = isNative && updateVersion(APP_VERSION);
   const { byBlock, total } = blockTotalsToday();
   const ws = weekSummary(0);
   const parts = st().blocks.filter((b) => byBlock.get(b.id)).map((b) => ({ label: b.name, color: b.color, value: byBlock.get(b.id), time: S.fmtDur(byBlock.get(b.id)) }));
@@ -319,6 +321,8 @@ function viewToday() {
       <button class="btn-ghost" data-act="manual">${icon('clock', 20)}<span>Afegir temps</span></button>
     </div>
   </div>
+
+  ${newVersion ? `<section class="card note-card update-card"><p><b>Hi ha una versió nova</b> (${esc(newVersion)}). S'instal·la a sobre i no perds cap dada.</p><a class="btn-small" href="${INSTALL_URL}" target="_blank" rel="noopener">${icon('download', 16)} Baixa-la</a></section>` : ''}
 
   <section class="card hero-card">
     <div class="hero-row">
@@ -881,7 +885,7 @@ const settingsPage = {
   <section class="card about">
     <div class="brand">${logoMark()}<span>Assistent d'estudi · versió ${APP_VERSION}</span></div>
     <p class="small">Eina gratuïta per planificar i registrar l'estudi instrumental. Sense anuncis i sense comptes.</p>
-    <p class="small"><b>Privacitat:</b> l'app no recull ni envia cap dada teva. Les sessions, els objectius i els ajustos es guarden només en aquest dispositiu, i el reconeixement de veu també funciona dins el dispositiu: l'àudio no surt del mòbil. Només tu pots fer-ne còpia o esborrar-les.</p>
+    <p class="small"><b>Privacitat:</b> l'app no recull ni envia cap dada teva. Les sessions, els objectius i els ajustos es guarden només en aquest dispositiu, i el reconeixement de veu també funciona dins el dispositiu: l'àudio no surt del mòbil. Només tu pots fer-ne còpia o esborrar-les.${isNative ? ' Quan hi ha connexió, l\'app consulta a GitHub si n\'hi ha una versió nova; no hi envia res del que hi tens.' : ''}</p>
     <p class="small">Desenvolupada per <b>Jordi Gallén</b>.</p>
     <p class="small muted">Reconeixement de veu: Vosk (model català, llicència Apache 2.0).</p>
   </section>`,
@@ -1507,6 +1511,16 @@ if (st().active && st().active.finishedAt) {
 }
 configureVoice();
 render();
+
+// Avís de versió nova (només a l'APK; la web s'actualitza sola). Mai durant una sessió.
+if (isNative) {
+  const askUpdate = async () => {
+    if (st().active || document.visibilityState !== 'visible') return;
+    if (await checkUpdate(APP_VERSION) && ui.tab === 'avui' && !st().active) render();
+  };
+  setTimeout(askUpdate, 3000);
+  document.addEventListener('visibilitychange', askUpdate);
+}
 
 // Per a proves
 window.__app = { S, ui, voice, render };
